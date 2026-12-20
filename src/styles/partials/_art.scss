@@ -1,0 +1,96 @@
+// src/styles/partials/_art.scss
+@use 'variables' as *;
+
+:root {
+  --tile-dim: #{$light-tile-dim};
+}
+
+.dark-theme {
+  --tile-dim: #{$dark-tile-dim};
+}
+
+// The intro's tile art: the icon's 3-by-3 grid, grown into a picture of what
+// this tool does. Decorative, so it is hidden from screen readers and on
+// narrow screens. Tiles fade in once on load, unless motion is reduced.
+
+.intro {
+  @media (min-width: $bp-lg) {
+    grid-template-columns: minmax(0, $measure) minmax(0, 1fr);
+    column-gap: 3rem;
+    align-items: center;
+    max-width: none;
+  }
+
+  &__text {
+    display: grid;
+    gap: 0.75rem;
+  }
+}
+
+.art {
+  display: none;
+
+  @media (min-width: $bp-lg) {
+    display: grid;
+    justify-self: end;
+  }
+}
+
+.art__tile {
+  border-radius: 20%;
+  background: var(--tile-dim);
+  animation: art-in 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+// Delay steps, set per tile by class, so each picture can order its own reveal.
+@for $i from 0 through 14 {
+  .art__tile--d#{$i} {
+    animation-delay: #{80 + $i * 55}ms;
+  }
+}
+
+@keyframes art-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.92);
+  }
+}
+
+// A wall of language versions: the source page in the accent color, and a few
+// versions colored like an error, warning, or notice cell in the results.
+.art--locales {
+  grid-template-columns: repeat(5, 4.25rem);
+  gap: 0.5rem;
+  transform: rotate(-4deg);
+
+  .art__tile {
+    display: grid;
+    place-items: center;
+    height: 2.75rem;
+    border-radius: 0.55rem;
+    color: var(--cell-notice-ink);
+    font-family: $font-mono;
+    font-size: 0.78rem;
+    letter-spacing: 0.01em;
+  }
+
+  .art__tile--source {
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+
+  .art__tile--error {
+    background: var(--cell-error);
+    color: var(--cell-error-ink);
+  }
+
+  .art__tile--warning {
+    background: var(--cell-warning);
+    color: var(--cell-warning-ink);
+  }
+}
