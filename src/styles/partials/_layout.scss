@@ -44,6 +44,8 @@
     order: 0;
     width: auto;
     margin-left: auto;
+    // With the header's 1rem gap, the same 1.5rem as between the links.
+    margin-right: 0.5rem;
   }
 
   &__list {
