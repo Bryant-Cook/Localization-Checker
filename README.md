@@ -25,6 +25,8 @@ The app is a Next.js static export served by one Cloudflare Worker (`worker/inde
 
 The Worker only answers requests from the app. It only fetches public http and https URLs, and it limits each visitor to 150 requests a minute.
 
+When a check runs, the address bar gets its settings (`src/lib/share.ts`): `url`, `langs`, `keep`, `links`, `lighthouse`, and `add`. A bookmark of that address, or the button in a report email, opens the checker and runs the same check again. With no `langs`, it checks every language the page lists.
+
 Some sites block automated requests with a bot challenge. For those pages, the app asks you to paste the page's HTML (View Page Source) and checks that instead.
 
 ## Commands
