@@ -15,6 +15,8 @@ export interface EmailSection {
   newIssues: Array<{ where: string; issue: Issue }>;
   fixedCount: number;
   firstRun: boolean;
+  /** Link that stops this report. */
+  stopUrl?: string;
 }
 
 /** A stable key for an issue, so two runs can be compared. */
@@ -85,7 +87,7 @@ function sectionHtml(s: EmailSection): string {
 <tr><th style="${head}">Language</th><th style="${head}">Errors</th><th style="${head}">Warnings</th><th style="${head}">Notices</th>${withLh ? `<th style="${head}">Speed / access</th>` : ""}</tr>
 ${rows}</table>
 ${newList}
-<p style="margin:20px 0 0;${font};font-size:14px"><a href="${esc(open)}" style="color:${C.accent}">Open this page in the checker</a></p>
+<p style="margin:20px 0 0;${font};font-size:14px"><a href="${esc(open)}" style="color:${C.accent}">Open this page in the checker</a>${s.stopUrl ? `<span style="color:${C.muted}">&nbsp;&nbsp;|&nbsp;&nbsp;</span><a href="${esc(s.stopUrl)}" style="color:${C.muted}">Stop these emails</a>` : ""}</p>
 </td></tr><tr><td style="height:16px"></td></tr>`;
 }
 
@@ -98,6 +100,7 @@ function sectionText(s: EmailSection): string {
     s.firstRun ? "First report for this page." : `${s.newIssues.length} new, ${s.fixedCount} fixed since the last report.`,
     ...s.newIssues.slice(0, 20).map(({ where, issue }) => `- ${issue.severity}: ${whereName(where)}, ${CHECK_LABELS[issue.check]}: ${issue.message}`),
     `${APP_URL}?url=${encodeURIComponent(r.source.url)}`,
+    ...(s.stopUrl ? [`Stop these emails: ${s.stopUrl}`] : []),
   ];
   return lines.join("\n");
 }
@@ -119,7 +122,7 @@ export function buildEmail(sections: EmailSection[], date = new Date()): { subje
 <tr><td style="padding:0 0 16px"><p style="margin:0;${font};font-size:14px;font-weight:700;color:${C.accent}">Morning Readout</p>
 <p style="margin:4px 0 0;${font};font-size:24px;font-weight:600;color:${C.text}">${esc(day)}</p></td></tr>
 ${sections.map(sectionHtml).join("\n")}
-<tr><td style="${font};font-size:12px;color:${C.muted}">You get this email because you saved these pages in the Localization Checker. To stop it, open the checker and choose Stop under Email reports.</td></tr>
+<tr><td style="${font};font-size:12px;color:${C.muted}">You get this email because someone saved these pages in the Localization Checker with this address, and the address confirmed. Each page above has its own stop link.</td></tr>
 </table></td></tr></table></body></html>`;
   const text = [`Morning Readout, ${day}`, "", ...sections.map(sectionText).flatMap((t) => [t, ""])].join("\n");
   return { subject, html, text };

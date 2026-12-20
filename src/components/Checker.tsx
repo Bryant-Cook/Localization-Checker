@@ -36,7 +36,6 @@ export default function Checker() {
   const [lighthouse, setLighthouse] = useState(false);
   const [sourceLighthouse, setSourceLighthouse] = useState<LighthouseResult | undefined>();
   const [savedSchedule, setSavedSchedule] = useState<Schedule | null>(null);
-  const [unlocked, setUnlocked] = useState(0);
   const [manual, setManual] = useState("");
   const [source, setSource] = useState<PageFacts | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
@@ -330,9 +329,9 @@ export default function Checker() {
         </section>
       )}
 
-      {report && <Results report={report} headingRef={resultsHeading} onPaste={pasteLocale} onSchedule={schedule} onUnlock={() => setUnlocked((n) => n + 1)} />}
+      {report && <Results report={report} headingRef={resultsHeading} onPaste={pasteLocale} onSchedule={schedule} />}
 
-      <Schedules key={unlocked} saved={savedSchedule} />
+      <Schedules saved={savedSchedule} />
     </>
   );
 }

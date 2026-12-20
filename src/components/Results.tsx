@@ -4,8 +4,7 @@
 // you select. Each cell shows a count, and the details always name the
 // severity in words, so color is never the only signal.
 
-import { useEffect, useId, useState, type RefObject } from "react";
-import { listSchedules, unlock } from "@/lib/api";
+import { useId, useState, type RefObject } from "react";
 import { displayName } from "@/lib/locales";
 import { COLUMNS, countBySeverity, sortIssues, toCsv, toMarkdown, worstSeverity } from "@/lib/report";
 import type { Issue, LighthouseResult, LocaleReport, Report, Severity } from "@/lib/types";
@@ -15,7 +14,6 @@ interface Props {
   headingRef: RefObject<HTMLHeadingElement | null>;
   onPaste: (hreflang: string, html: string) => void;
   onSchedule: (frequency: "daily" | "weekly", email: string) => Promise<string>;
-  onUnlock: () => void;
 }
 
 const SEVERITY_LABEL: Record<Severity, string> = { error: "Error", warning: "Warning", notice: "Notice" };
@@ -84,40 +82,29 @@ function IssueRow({ issue }: { issue: Issue }) {
   );
 }
 
-/** Saves this check as a daily or weekly email. The owner code unlocks it in a new browser. */
-function ScheduleForm({ onSchedule, owner, onUnlock }: { onSchedule: Props["onSchedule"]; owner: boolean; onUnlock: () => void }) {
-  const ids = { email: useId(), when: useId(), code: useId(), hint: useId() };
+/** Saves this check as a daily or weekly email. */
+function ScheduleForm({ onSchedule }: { onSchedule: Props["onSchedule"] }) {
+  const ids = { email: useId(), when: useId(), title: useId() };
   const [frequency, setFrequency] = useState<"daily" | "weekly">("daily");
   const [email, setEmail] = useState(() => (typeof window === "undefined" ? "" : (localStorage.getItem("reportEmail") ?? "")));
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
-    if (!owner) {
-      const error = await unlock(code);
-      if (error) {
-        setMessage(error);
-        setBusy(false);
-        return;
-      }
-      setCode("");
-      onUnlock();
-    }
     localStorage.setItem("reportEmail", email.trim());
     setMessage(await onSchedule(frequency, email.trim()));
     setBusy(false);
   }
 
   return (
-    <form className="schedule" onSubmit={submit} aria-labelledby={ids.hint}>
-      <h3 className="schedule__title" id={ids.hint}>
+    <form className="schedule" onSubmit={submit} aria-labelledby={ids.title}>
+      <h3 className="schedule__title" id={ids.title}>
         Email me this report
       </h3>
       <div className="schedule__row">
-        <div className="schedule__field schedule__field--wide">
+        <div className="schedule__field">
           <label htmlFor={ids.email}>Send to</label>
           <input id={ids.email} type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
@@ -130,19 +117,11 @@ function ScheduleForm({ onSchedule, owner, onUnlock }: { onSchedule: Props["onSc
             </select>
           </span>
         </div>
-        {!owner && (
-          <div className="schedule__field">
-            <label htmlFor={ids.code}>Owner code</label>
-            <input id={ids.code} type="password" autoComplete="current-password" required value={code} onChange={(e) => setCode(e.target.value)} />
-          </div>
-        )}
-        <button type="submit" className="button button--secondary schedule__save" disabled={busy}>
+        <button type="submit" className="button button--primary schedule__save" disabled={busy}>
           {busy ? "Saving…" : "Save email report"}
         </button>
       </div>
-      <p className="field__hint">
-        A new address gets one confirmation email from Cloudflare first. Reports start after you click its link.
-      </p>
+      <p className="field__hint">A new address gets one confirmation email from Cloudflare first. Reports start after you click its link.</p>
       <p className="status" role="status" aria-live="polite">
         {message}
       </p>
@@ -171,20 +150,11 @@ function PasteForm({ locale, onPaste }: { locale: LocaleReport; onPaste: Props["
   );
 }
 
-export default function Results({ report, headingRef, onPaste, onSchedule, onUnlock }: Props) {
+export default function Results({ report, headingRef, onPaste, onSchedule }: Props) {
   const rows: Row[] = [
     { key: SOURCE, name: "Source page", tag: report.source.lang ?? "", url: report.source.url, issues: report.sourceIssues, locale: null, lighthouse: report.sourceLighthouse },
     ...report.locales.map((l) => ({ key: l.hreflang, name: displayName(l.hreflang), tag: l.hreflang, url: l.url, issues: l.issues, locale: l, lighthouse: l.lighthouse })),
   ];
-  // Only the owner (who opened the private link) can save email reports.
-  const [owner, setOwner] = useState(false);
-  useEffect(() => {
-    let live = true;
-    listSchedules().then((list) => live && setOwner(list !== null));
-    return () => {
-      live = false;
-    };
-  }, []);
   // Open on the language with the most errors, then the most issues. Skip x-default.
   const ranked = rows
     .filter((r) => r.locale && r.tag !== "x-default" && r.issues.length)
@@ -238,14 +208,7 @@ export default function Results({ report, headingRef, onPaste, onSchedule, onUnl
         </div>
       </div>
 
-      <ScheduleForm
-        onSchedule={onSchedule}
-        owner={owner}
-        onUnlock={() => {
-          setOwner(true);
-          onUnlock();
-        }}
-      />
+      <ScheduleForm onSchedule={onSchedule} />
 
       <ul className="legend" aria-label="What the colors mean">
         <li>

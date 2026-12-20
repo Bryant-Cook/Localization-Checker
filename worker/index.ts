@@ -8,8 +8,6 @@
 
 interface Env {
   ASSETS: Fetcher;
-  /** The private key in the sign-in link. When it is not set (local dev), the site is open. */
-  ACCESS_KEY?: string;
   /** Saved email schedules, all in one KV key ("schedules") so a save shows at once. */
   SCHEDULES?: KVNamespace;
   /** Sends the report emails. It can send only to addresses verified in Email Routing. */
@@ -166,7 +164,19 @@ interface Schedule {
   frequency: "daily" | "weekly";
   /** Where this report goes. Cloudflare sends only to addresses that confirmed. */
   email: string;
+  /** The browser that saved it. Only that browser sees it in the list. */
+  owner?: string;
+  /** Secret for the "Stop these emails" link in each email. */
+  stopToken?: string;
   createdAt: string;
+}
+
+/** What a browser may see of a schedule: no owner id and no stop token. */
+function publicView(s: Schedule, confirmed: boolean | null) {
+  const { owner: _owner, stopToken: _token, ...rest } = s;
+  void _owner;
+  void _token;
+  return { ...rest, confirmed };
 }
 
 const EMAIL_RE = /^[^\s@<>",;]{1,64}@[^\s@<>",;]{1,255}\.[a-z]{2,}$/i;
@@ -193,13 +203,22 @@ async function addRecipient(env: Env, email: string): Promise<boolean> {
   return res.ok;
 }
 
-const MAX_SCHEDULES = 25;
+const MAX_PER_BROWSER = 10;
+const MAX_SCHEDULES = 200;
 const LIST_KEY = "schedules";
 
 /** Reads the list. The first time, it moves the old one-key-per-schedule entries into it. */
 async function readSchedules(kv: KVNamespace, fallbackEmail = ""): Promise<Schedule[]> {
   const stored = await kv.get<Schedule[]>(LIST_KEY, "json");
-  if (stored) return stored.map((s) => ({ ...s, email: s.email || fallbackEmail }));
+  if (stored) {
+    // Older schedules have no stop link yet. Give them one and save it.
+    if (stored.some((s) => !s.stopToken)) {
+      const fixed = stored.map((s) => ({ ...s, stopToken: s.stopToken ?? crypto.randomUUID() }));
+      await kv.put(LIST_KEY, JSON.stringify(fixed));
+      return fixed.map((s) => ({ ...s, email: s.email || fallbackEmail }));
+    }
+    return stored.map((s) => ({ ...s, email: s.email || fallbackEmail }));
+  }
   const old = await kv.list({ prefix: "schedule:" });
   const items = (await Promise.all(old.keys.map((k) => kv.get<Schedule>(k.name, "json")))).filter((s): s is Schedule => !!s);
   await kv.put(LIST_KEY, JSON.stringify(items));
@@ -208,32 +227,42 @@ async function readSchedules(kv: KVNamespace, fallbackEmail = ""): Promise<Sched
 }
 
 /**
- * GET lists the schedules (app or Mac runner). POST saves one and DELETE
- * removes one (app only). Each schedule has its own address.
+ * GET lists schedules: all of them for the Mac runner, and only its own for a
+ * browser. POST saves one and DELETE removes one of the browser's own.
  */
 async function schedules(request: Request, env: Env, url: URL): Promise<Response> {
   if (!env.SCHEDULES) return json({ error: "Schedules are not set up on this server." }, 501);
-  if (!hasAccess(request, env)) return json({ error: "Open your private link first." }, 403);
   const runner = fromRunner(request, env);
   if (!runner && !fromApp(request)) return json({ error: "This API only answers the Localization Checker app." }, 403);
+  if (runner) {
+    if (request.method !== "GET") return json({ error: "The runner can only read schedules." }, 403);
+    return json({ schedules: await readSchedules(env.SCHEDULES, env.REPORT_TO) });
+  }
+
+  const existingId = browserId(request);
+  const me = existingId ?? crypto.randomUUID();
+  const reply = (body: unknown, status = 200) => (existingId ? json(body, status) : withBrowserCookie(json(body, status), me));
 
   if (request.method === "GET") {
-    const items = await readSchedules(env.SCHEDULES, env.REPORT_TO);
-    if (runner) return json({ schedules: items });
-    const known = await recipients(env);
-    return json({ schedules: items.map((s) => ({ ...s, confirmed: known?.get(s.email.toLowerCase()) ?? null })) });
+    const mine = (await readSchedules(env.SCHEDULES, env.REPORT_TO)).filter((s) => s.owner === me);
+    const known = mine.length ? await recipients(env) : null;
+    return reply({ schedules: mine.map((s) => publicView(s, known?.get(s.email.toLowerCase()) ?? null)) });
   }
-  if (runner) return json({ error: "The runner can only read schedules." }, 403);
 
   if (request.method === "DELETE") {
     const id = url.searchParams.get("id") ?? "";
     if (!/^[a-z0-9-]{8,40}$/.test(id)) return json({ error: "Unknown schedule." }, 400);
     const items = await readSchedules(env.SCHEDULES, env.REPORT_TO);
+    if (!items.some((s) => s.id === id && s.owner === me)) return reply({ error: "Unknown schedule." }, 404);
     await env.SCHEDULES.put(LIST_KEY, JSON.stringify(items.filter((s) => s.id !== id)));
-    return json({ ok: true });
+    return reply({ ok: true });
   }
 
   if (request.method === "POST") {
+    if (env.LIMITER) {
+      const { success } = await env.LIMITER.limit({ key: `save:${request.headers.get("CF-Connecting-IP") ?? "unknown"}` });
+      if (!success) return reply({ error: "Too many saves. Wait a minute and try again." }, 429);
+    }
     let body: Partial<Schedule>;
     try {
       body = (await request.json()) as Partial<Schedule>;
@@ -247,7 +276,8 @@ async function schedules(request: Request, env: Env, url: URL): Promise<Response
     const items = await readSchedules(env.SCHEDULES, env.REPORT_TO);
     // Saving the same page for the same address again replaces its old settings.
     const same = items.find((s) => s.url === target.href && s.email.toLowerCase() === email.toLowerCase());
-    if (!same && items.length >= MAX_SCHEDULES) return json({ error: `You can save up to ${MAX_SCHEDULES} email reports. Stop one first.` }, 400);
+    if (!same && items.filter((s) => s.owner === me).length >= MAX_PER_BROWSER) return reply({ error: `You can save up to ${MAX_PER_BROWSER} email reports. Stop one first.` }, 400);
+    if (!same && items.length >= MAX_SCHEDULES) return reply({ error: "This checker is full of email reports right now. Try again later." }, 503);
     const schedule: Schedule = {
       id: same?.id ?? crypto.randomUUID(),
       url: target.href,
@@ -256,19 +286,38 @@ async function schedules(request: Request, env: Env, url: URL): Promise<Response
       lighthouse: body.lighthouse === true,
       frequency: body.frequency === "weekly" ? "weekly" : "daily",
       email,
+      owner: me,
+      stopToken: same?.stopToken ?? crypto.randomUUID(),
       createdAt: new Date().toISOString(),
     };
     const known = await recipients(env);
-    if (!known) return json({ error: "Email is not set up on this server." }, 501);
+    if (!known) return reply({ error: "Email is not set up on this server." }, 501);
     let confirmed = known.get(email.toLowerCase());
     if (confirmed === undefined) {
-      if (!(await addRecipient(env, email))) return json({ error: "Cloudflare would not add that address. Check it and try again." }, 502);
+      if (!(await addRecipient(env, email))) return reply({ error: "Cloudflare would not add that address. Check it and try again." }, 502);
       confirmed = false;
     }
     await env.SCHEDULES.put(LIST_KEY, JSON.stringify([...items.filter((s) => s.id !== schedule.id), schedule]));
-    return json({ schedule: { ...schedule, confirmed }, replaced: !!same });
+    return reply({ schedule: publicView(schedule, confirmed), replaced: !!same });
   }
   return json({ error: "Use GET, POST, or DELETE." }, 405);
+}
+
+/** The "Stop these emails" link in each report. */
+async function stopLink(env: Env, url: URL): Promise<Response> {
+  const page = (message: string, status = 200) =>
+    new Response(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Morning Readout</title></head><body><main><h1>Morning Readout</h1><p>${message}</p><p><a href="/">Open the Localization Checker</a></p></main></body></html>`,
+      { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
+    );
+  if (!env.SCHEDULES) return page("Email reports are not set up here.", 501);
+  const id = url.searchParams.get("id") ?? "";
+  const token = url.searchParams.get("t") ?? "";
+  const items = await readSchedules(env.SCHEDULES, env.REPORT_TO);
+  const target = items.find((s) => s.id === id && s.stopToken && s.stopToken === token);
+  if (!target) return page("This report was already stopped, or the link is not complete.", 404);
+  await env.SCHEDULES.put(LIST_KEY, JSON.stringify(items.filter((s) => s.id !== id)));
+  return page(`Stopped. You will not get more reports for ${target.url.replace(/[<>&"]/g, "")}.`);
 }
 
 /** The Mac runner posts a finished report here, and the Worker emails it. */
@@ -301,7 +350,18 @@ async function sendReport(request: Request, env: Env): Promise<Response> {
   }
 }
 
-const ACCESS_COOKIE = "mr_access";
+/** A random id per browser. It is how a browser sees only the reports it saved. */
+const BROWSER_COOKIE = "mr_browser";
+
+function browserId(request: Request): string | null {
+  const id = cookie(request, BROWSER_COOKIE);
+  return id && /^[0-9a-f-]{36}$/.test(id) ? id : null;
+}
+
+function withBrowserCookie(response: Response, id: string): Response {
+  response.headers.append("Set-Cookie", `${BROWSER_COOKIE}=${id}; Max-Age=63072000; Path=/; HttpOnly; Secure; SameSite=Lax`);
+  return response;
+}
 
 function cookie(request: Request, name: string): string | null {
   for (const part of (request.headers.get("Cookie") ?? "").split(";")) {
@@ -315,48 +375,6 @@ function fromRunner(request: Request, env: Env): boolean {
   return !!env.RUNNER_TOKEN && request.headers.get("Authorization") === `Bearer ${env.RUNNER_TOKEN}`;
 }
 
-/** True for you (the sign-in cookie or no key set, as in local dev) and for the Mac runner. */
-function hasAccess(request: Request, env: Env): boolean {
-  return !env.ACCESS_KEY || fromRunner(request, env) || cookie(request, ACCESS_COOKIE) === env.ACCESS_KEY;
-}
-
-/**
- * The checker is public. Only the email schedules are private. Opening any page
- * once with ?key=<ACCESS_KEY> sets a one-year cookie that unlocks them, then
- * redirects to the same page without the key.
- */
-function keyLogin(env: Env, url: URL): Response | null {
-  if (!env.ACCESS_KEY || url.searchParams.get("key") !== env.ACCESS_KEY) return null;
-  url.searchParams.delete("key");
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: url.pathname + url.search,
-      "Set-Cookie": `${ACCESS_COOKIE}=${env.ACCESS_KEY}; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax`,
-      "Cache-Control": "no-store",
-    },
-  });
-}
-
-/** The owner code box in the app: the same key as the private link, typed in. */
-async function unlock(request: Request, env: Env): Promise<Response> {
-  if (request.method !== "POST" || !fromApp(request)) return json({ error: "Not allowed." }, 403);
-  if (env.LIMITER) {
-    const { success } = await env.LIMITER.limit({ key: `unlock:${request.headers.get("CF-Connecting-IP") ?? "unknown"}` });
-    if (!success) return json({ error: "Too many tries. Wait a minute." }, 429);
-  }
-  let code = "";
-  try {
-    code = String(((await request.json()) as { code?: unknown }).code ?? "").trim();
-  } catch {
-    return json({ error: "Send JSON." }, 400);
-  }
-  if (!env.ACCESS_KEY || code !== env.ACCESS_KEY) return json({ error: "That owner code is not right." }, 403);
-  const res = json({ ok: true });
-  res.headers.set("Set-Cookie", `${ACCESS_COOKIE}=${env.ACCESS_KEY}; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax`);
-  return res;
-}
-
 function noIndex(response: Response): Response {
   const out = new Response(response.body, response);
   out.headers.set("X-Robots-Tag", "noindex, nofollow");
@@ -366,13 +384,11 @@ function noIndex(response: Response): Response {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    const login = keyLogin(env, url);
-    if (login) return noIndex(login);
+    if (url.pathname === "/stop" || url.pathname === "/stop/") return noIndex(await stopLink(env, url));
     if (!url.pathname.startsWith("/api/")) return noIndex(await env.ASSETS.fetch(request));
 
     if (url.pathname === "/api/schedules") return noIndex(await schedules(request, env, url));
     if (url.pathname === "/api/send-report") return noIndex(await sendReport(request, env));
-    if (url.pathname === "/api/unlock") return noIndex(await unlock(request, env));
 
     if (request.method !== "GET") return json({ error: "Use GET." }, 405);
     if (!fromApp(request)) return json({ error: "This API only answers the Localization Checker app." }, 403);

@@ -54,6 +54,7 @@ interface Schedule {
   lighthouse?: boolean;
   frequency: "daily" | "weekly";
   email: string;
+  stopToken?: string;
 }
 
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -176,6 +177,7 @@ async function main() {
         firstRun: !before,
         newIssues: before ? issues.filter(({ where, issue }) => !before.has(fingerprint(where, issue))) : [],
         fixedCount: before ? [...before].filter((k) => !now.has(k)).length : 0,
+        stopUrl: schedule.stopToken ? `${API}/stop?${new URLSearchParams({ id: schedule.id, t: schedule.stopToken })}` : undefined,
       });
       nextState.set(statePath, keys);
       stateOf.set(sections.get(schedule.email)!.at(-1)!, statePath);

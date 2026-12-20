@@ -231,8 +231,8 @@ input[type='checkbox'] {
 
 .schedule {
   display: grid;
-  gap: 0.4rem;
-  padding: 1rem 1.25rem;
+  gap: 0.75rem;
+  padding: 1.25rem;
   border: 1px solid var(--line);
   border-radius: $radius;
   background: var(--surface);
@@ -241,13 +241,53 @@ input[type='checkbox'] {
     font-size: 1.05rem;
   }
 
+  label {
+    font-weight: 600;
+    font-size: $step--1;
+  }
+
+  // Every control in the form is the same height, so the row lines up.
+  input,
+  select,
+  .button {
+    box-sizing: border-box;
+    height: 2.875rem;
+    min-height: 0;
+    margin: 0;
+  }
+
+  &__access {
+    display: grid;
+    gap: 0.3rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--line);
+
+    input {
+      max-width: 22rem;
+    }
+  }
+
+  // Labels sit on one line and controls on the next, in a shared grid.
   &__row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.75rem 1rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, auto) auto;
+    gap: 0 1rem;
+    align-items: end;
 
+    @media (max-width: 44rem) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.75rem;
+    }
+  }
 
+  &__field {
+    display: grid;
+    grid-template-rows: auto 2.875rem;
+    gap: 0.3rem;
+  }
+
+  &__save {
+    white-space: nowrap;
   }
 }
 
@@ -278,11 +318,10 @@ input[type='checkbox'] {
 // A select with its own arrow, so the arrow has room on every browser.
 .select {
   position: relative;
-  display: inline-block;
+  display: block;
 
   select {
-    width: auto;
-    min-height: 2.75rem;
+    width: 100%;
     padding-right: 2.75rem;
     appearance: none;
     cursor: pointer;
@@ -302,29 +341,3 @@ input[type='checkbox'] {
   }
 }
 
-.schedule__field {
-  display: grid;
-  gap: 0.3rem;
-
-  label {
-    font-weight: 600;
-    font-size: $step--1;
-  }
-
-  &--wide {
-    flex: 1 1 16rem;
-  }
-
-  input[type='password'] {
-    min-height: 2.75rem;
-  }
-}
-
-// The fields and the button share one height so they line up in the row.
-.schedule input,
-.schedule select,
-.schedule__save {
-  box-sizing: border-box;
-  height: 2.875rem;
-  min-height: 0;
-}
