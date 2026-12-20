@@ -4,7 +4,7 @@
 // load them through the Worker, and show the report.
 
 import { useEffect, useId, useRef, useState } from "react";
-import { linkStatus, loadPage, pastedPage, pool, saveSchedule } from "@/lib/api";
+import { linkStatus, loadPage, normalizeUrl, pastedPage, pool, saveSchedule, withWww, type Schedule } from "@/lib/api";
 import { runLighthouse } from "@/lib/lighthouse";
 import { sameUrl } from "@/lib/checks";
 import { displayName } from "@/lib/locales";
@@ -35,7 +35,7 @@ export default function Checker() {
   const [checkLinks, setCheckLinks] = useState(false);
   const [lighthouse, setLighthouse] = useState(false);
   const [sourceLighthouse, setSourceLighthouse] = useState<LighthouseResult | undefined>();
-  const [schedulesVersion, setSchedulesVersion] = useState(0);
+  const [savedSchedule, setSavedSchedule] = useState<Schedule | null>(null);
   const [manual, setManual] = useState("");
   const [source, setSource] = useState<PageFacts | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
@@ -85,7 +85,14 @@ export default function Checker() {
     setSourceBlocked(false);
     setReport(null);
     setStatus("Loading the page…");
-    const result = await loadPage(url.trim());
+    const typed = normalizeUrl(url);
+    let result = await loadPage(typed);
+    // Some sites answer only on www, so try that before giving up on "example.com".
+    const www = withWww(typed);
+    if (!result.facts && !result.blocked && www) {
+      const second = await loadPage(www);
+      if (second.facts) result = second;
+    }
     if (!result.facts) {
       setSourceError(result.error ?? "The page could not be loaded.");
       setSourceBlocked(!!result.blocked);
@@ -98,7 +105,7 @@ export default function Checker() {
 
   function applyPastedSource() {
     if (!sourceHtml.trim()) return;
-    acceptSource(pastedPage(sourceHtml, url.trim()));
+    acceptSource(pastedPage(sourceHtml, normalizeUrl(url)));
     setSourceError(null);
   }
 
@@ -155,10 +162,11 @@ export default function Checker() {
     if (!source) return "Run a check first.";
     const result = await saveSchedule({ url: source.url, keepTerms: options().keepTerms, checkLinks, lighthouse, frequency });
     if (result.error) return result.error;
-    setSchedulesVersion((v) => v + 1);
-    return frequency === "daily"
-      ? "Saved. You will get this report by email every morning."
-      : "Saved. You will get this report by email every Monday morning.";
+    if (result.schedule) setSavedSchedule(result.schedule);
+    const when = frequency === "daily" ? "every morning" : "every Monday morning";
+    return result.replaced
+      ? `Updated. This page was already saved, so it now emails ${when} with these settings.`
+      : `Saved. You will get this report by email ${when}. It is listed under Email reports at the bottom of the page.`;
   }
 
   function reset() {
@@ -186,14 +194,17 @@ export default function Checker() {
         <div className="field">
           <label htmlFor={ids.url}>Page to check</label>
           <p className="field__hint" id={`${ids.url}-hint`}>
-            The page in its main language, for example your US home page. The checker reads its hreflang links to find the other versions.
+            The page in its main language, for example your US home page. You can type just the address, like example.com. The checker reads its hreflang links to find the other versions.
           </p>
           <input
             id={ids.url}
-            type="url"
+            type="text"
             inputMode="url"
+            autoComplete="url"
+            autoCapitalize="none"
+            spellCheck={false}
             required
-            placeholder="https://www.example.com/"
+            placeholder="example.com"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             aria-describedby={`${ids.url}-hint`}
@@ -317,7 +328,7 @@ export default function Checker() {
 
       {report && <Results report={report} headingRef={resultsHeading} onPaste={pasteLocale} onSchedule={schedule} />}
 
-      <Schedules version={schedulesVersion} />
+      <Schedules saved={savedSchedule} />
     </>
   );
 }

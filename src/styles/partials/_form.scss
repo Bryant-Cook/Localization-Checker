@@ -59,7 +59,8 @@ textarea {
   }
 }
 
-input[type='url'] {
+input[type='url'],
+input[inputmode='url'] {
   font-family: $font-mono;
   font-size: $step--1;
 }
@@ -243,10 +244,7 @@ input[type='checkbox'] {
     flex-wrap: wrap;
     gap: 0.75rem;
 
-    select {
-      width: auto;
-      min-height: 2.75rem;
-    }
+
   }
 }
 
@@ -271,5 +269,32 @@ input[type='checkbox'] {
     font-family: $font-mono;
     font-size: $step--1;
     overflow-wrap: anywhere;
+  }
+}
+
+// A select with its own arrow, so the arrow has room on every browser.
+.select {
+  position: relative;
+  display: inline-block;
+
+  select {
+    width: auto;
+    min-height: 2.75rem;
+    padding-right: 2.75rem;
+    appearance: none;
+    cursor: pointer;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 1rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-right: 2px solid var(--muted);
+    border-bottom: 2px solid var(--muted);
+    transform: translateY(-70%) rotate(45deg);
+    pointer-events: none;
   }
 }

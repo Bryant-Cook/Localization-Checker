@@ -94,12 +94,12 @@ export async function listSchedules(): Promise<Schedule[] | null> {
   }
 }
 
-export async function saveSchedule(body: Omit<Schedule, "id" | "createdAt">): Promise<{ error?: string }> {
+export async function saveSchedule(body: Omit<Schedule, "id" | "createdAt">): Promise<{ error?: string; schedule?: Schedule; replaced?: boolean }> {
   try {
     const res = await fetch("/api/schedules", { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (res.status === 403) return { error: "Only the owner can save email reports. Open your private link first." };
-    const json = (await res.json()) as { error?: string };
-    return json.error ? { error: json.error } : {};
+    const json = (await res.json()) as { error?: string; schedule?: Schedule; replaced?: boolean };
+    return json.error ? { error: json.error } : { schedule: json.schedule, replaced: json.replaced };
   } catch {
     return { error: "The checker's server did not answer. Try again." };
   }
@@ -111,5 +111,29 @@ export async function deleteSchedule(id: string): Promise<boolean> {
     return res.ok;
   } catch {
     return false;
+  }
+}
+
+/** Accepts what people type: "example.com", "www.example.com/en-ca", or a full URL. */
+export function normalizeUrl(input: string): string {
+  const text = input.trim();
+  if (!text) return text;
+  const withProtocol = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text.replace(/^\/+/, "")}`;
+  try {
+    return new URL(withProtocol).href;
+  } catch {
+    return withProtocol;
+  }
+}
+
+/** The same address with "www." added, or null if it already has a subdomain. */
+export function withWww(url: string): string | null {
+  try {
+    const u = new URL(url);
+    if (u.hostname.split(".").length !== 2) return null;
+    u.hostname = `www.${u.hostname}`;
+    return u.href;
+  } catch {
+    return null;
   }
 }

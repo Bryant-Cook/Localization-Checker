@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { deleteSchedule, listSchedules, type Schedule } from "@/lib/api";
 
-export default function Schedules({ version }: { version: number }) {
+export default function Schedules({ saved }: { saved: Schedule | null }) {
   const [items, setItems] = useState<Schedule[] | null>(null);
   const [status, setStatus] = useState("");
 
@@ -16,7 +16,13 @@ export default function Schedules({ version }: { version: number }) {
     return () => {
       live = false;
     };
-  }, [version]);
+  }, []);
+
+  // Show a new save at once, replacing the old entry for the same page.
+  useEffect(() => {
+    if (!saved) return;
+    queueMicrotask(() => setItems((list) => [...(list ?? []).filter((s) => s.id !== saved.id), saved]));
+  }, [saved]);
 
   if (!items) {
     return (

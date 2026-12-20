@@ -94,10 +94,12 @@ function ScheduleForm({ onSchedule, owner }: { onSchedule: Props["onSchedule"]; 
       <label htmlFor={id}>Email me this report</label>
       {!owner && <p className="field__hint">Email reports are private to the owner of this checker. If that is you, open your private sign-in link once in this browser.</p>}
       <div className="schedule__row">
-        <select id={id} disabled={!owner} value={frequency} onChange={(e) => setFrequency(e.target.value as "daily" | "weekly")}>
-          <option value="daily">Every morning</option>
-          <option value="weekly">Every Monday morning</option>
-        </select>
+        <span className="select">
+          <select id={id} disabled={!owner} value={frequency} onChange={(e) => setFrequency(e.target.value as "daily" | "weekly")}>
+            <option value="daily">Every morning</option>
+            <option value="weekly">Every Monday morning</option>
+          </select>
+        </span>
         <button
           type="button"
           className="button button--secondary"

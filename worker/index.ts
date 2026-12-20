@@ -10,7 +10,7 @@ interface Env {
   ASSETS: Fetcher;
   /** The private key in the sign-in link. When it is not set (local dev), the site is open. */
   ACCESS_KEY?: string;
-  /** Saved email schedules, one KV key per schedule. */
+  /** Saved email schedules, all in one KV key ("schedules") so a save shows at once. */
   SCHEDULES?: KVNamespace;
   /** Sends the report emails. It can send only to addresses verified in Email Routing. */
   EMAIL?: SendEmail;
@@ -165,6 +165,18 @@ interface Schedule {
 }
 
 const MAX_SCHEDULES = 25;
+const LIST_KEY = "schedules";
+
+/** Reads the list. The first time, it moves the old one-key-per-schedule entries into it. */
+async function readSchedules(kv: KVNamespace): Promise<Schedule[]> {
+  const stored = await kv.get<Schedule[]>(LIST_KEY, "json");
+  if (stored) return stored;
+  const old = await kv.list({ prefix: "schedule:" });
+  const items = (await Promise.all(old.keys.map((k) => kv.get<Schedule>(k.name, "json")))).filter((s): s is Schedule => !!s);
+  await kv.put(LIST_KEY, JSON.stringify(items));
+  await Promise.all(old.keys.map((k) => kv.delete(k.name)));
+  return items;
+}
 
 /**
  * GET lists the schedules (app or Mac runner). POST saves one and DELETE
@@ -178,16 +190,15 @@ async function schedules(request: Request, env: Env, url: URL): Promise<Response
   if (!runner && !fromApp(request)) return json({ error: "This API only answers the Localization Checker app." }, 403);
 
   if (request.method === "GET") {
-    const list = await env.SCHEDULES.list({ prefix: "schedule:" });
-    const items = await Promise.all(list.keys.map((k) => env.SCHEDULES!.get<Schedule>(k.name, "json")));
-    return json({ schedules: items.filter(Boolean) });
+    return json({ schedules: await readSchedules(env.SCHEDULES) });
   }
   if (runner) return json({ error: "The runner can only read schedules." }, 403);
 
   if (request.method === "DELETE") {
     const id = url.searchParams.get("id") ?? "";
     if (!/^[a-z0-9-]{8,40}$/.test(id)) return json({ error: "Unknown schedule." }, 400);
-    await env.SCHEDULES.delete(`schedule:${id}`);
+    const items = await readSchedules(env.SCHEDULES);
+    await env.SCHEDULES.put(LIST_KEY, JSON.stringify(items.filter((s) => s.id !== id)));
     return json({ ok: true });
   }
 
@@ -200,10 +211,12 @@ async function schedules(request: Request, env: Env, url: URL): Promise<Response
     }
     const target = safeTarget(body.url ?? null);
     if (!target) return json({ error: "Enter a public http or https URL." }, 400);
-    const existing = await env.SCHEDULES.list({ prefix: "schedule:" });
-    if (existing.keys.length >= MAX_SCHEDULES) return json({ error: `You can save up to ${MAX_SCHEDULES} schedules. Remove one first.` }, 400);
+    const items = await readSchedules(env.SCHEDULES);
+    // Saving the same page again replaces its old settings instead of sending two emails.
+    const same = items.find((s) => s.url === target.href);
+    if (!same && items.length >= MAX_SCHEDULES) return json({ error: `You can save up to ${MAX_SCHEDULES} email reports. Stop one first.` }, 400);
     const schedule: Schedule = {
-      id: crypto.randomUUID(),
+      id: same?.id ?? crypto.randomUUID(),
       url: target.href,
       keepTerms: (Array.isArray(body.keepTerms) ? body.keepTerms : []).map(String).map((t) => t.slice(0, 80)).slice(0, 50),
       checkLinks: body.checkLinks === true,
@@ -211,8 +224,8 @@ async function schedules(request: Request, env: Env, url: URL): Promise<Response
       frequency: body.frequency === "weekly" ? "weekly" : "daily",
       createdAt: new Date().toISOString(),
     };
-    await env.SCHEDULES.put(`schedule:${schedule.id}`, JSON.stringify(schedule));
-    return json({ schedule });
+    await env.SCHEDULES.put(LIST_KEY, JSON.stringify([...items.filter((s) => s.id !== schedule.id), schedule]));
+    return json({ schedule, replaced: !!same });
   }
   return json({ error: "Use GET, POST, or DELETE." }, 405);
 }

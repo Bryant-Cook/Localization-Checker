@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { checkLocale, checkSource, isSystemPath, lighthouseIssues, localeToken, pageQuality, sameUrl } from "@/lib/checks";
 import { readLighthouse } from "@/lib/lighthouse";
+import { normalizeUrl, withWww } from "@/lib/api";
 import { guessLanguage } from "@/lib/detect";
 import { decimalSeparator, expectedCurrency, parseTag } from "@/lib/locales";
 import { parsePage } from "@/lib/parse";
@@ -256,5 +257,17 @@ describe("accessibility and performance", () => {
     const issues = lighthouseIssues(result);
     expect(issues.find((i) => i.check === "lighthouse-accessibility")?.severity).toBe("error");
     expect(issues.find((i) => i.message.startsWith("Largest Contentful Paint"))?.severity).toBe("error");
+  });
+});
+
+describe("typed addresses", () => {
+  it("adds https and keeps paths", () => {
+    expect(normalizeUrl("example.com")).toBe("https://example.com/");
+    expect(normalizeUrl(" www.example.com/en-ca ")).toBe("https://www.example.com/en-ca");
+    expect(normalizeUrl("http://eu.example.com/")).toBe("http://eu.example.com/");
+  });
+  it("offers www only for bare domains", () => {
+    expect(withWww("https://example.com/")).toBe("https://www.example.com/");
+    expect(withWww("https://eu.example.com/")).toBeNull();
   });
 });
