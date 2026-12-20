@@ -113,16 +113,36 @@ input[type='checkbox'] {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 
   &--primary {
     border-color: var(--accent);
     background: var(--accent);
     color: var(--accent-ink);
+
+    &:hover:not(:disabled) {
+      border-color: color-mix(in srgb, var(--accent) 55%, var(--text));
+      background: color-mix(in srgb, var(--accent) 55%, var(--text));
+    }
+
+    &:active:not(:disabled) {
+      background: color-mix(in srgb, var(--accent) 85%, var(--bg));
+    }
   }
 
   &--secondary {
     background: transparent;
     color: var(--text);
+  }
+
+  &--secondary,
+  &--small {
+    &:hover:not(:disabled) {
+      border-color: var(--text);
+      background: var(--raised);
+    }
   }
 
   &--small {
@@ -137,6 +157,10 @@ input[type='checkbox'] {
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
@@ -254,6 +278,15 @@ input[type='checkbox'] {
     height: 2.875rem;
     min-height: 0;
     margin: 0;
+  }
+
+  // A select draws its text from the top padding, while inputs and buttons
+  // center it. No vertical padding and a full-height line centers all three.
+  input,
+  select {
+    padding-top: 0;
+    padding-bottom: 0;
+    line-height: calc(2.875rem - 2px);
   }
 
   &__access {
