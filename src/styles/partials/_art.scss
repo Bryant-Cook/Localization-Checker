@@ -71,14 +71,17 @@ body {
   }
 }
 
-// A small copy of the icon's pattern beside each section heading.
+// A small copy of the icon's pattern beside each section heading. One box as
+// tall as the capital letters, sitting on the baseline, with each tile drawn
+// as a background square: 0.2em tiles on a 0.27em step.
 main h2::before {
   content: '';
   display: inline-block;
-  vertical-align: 0.12em;
-  width: 0.375rem;
-  height: 0.375rem;
-  border-radius: 1px;
+  width: 0.74em;
+  height: 0.74em;
+  margin-right: 0.4em;
+  background-repeat: no-repeat;
+  background-size: 0.2em 0.2em;
 }
 
 // A full-width wall of large squares that fades down the page, with a few
@@ -129,11 +132,15 @@ main h2::before {
   opacity: 0.7;
 }
 
-// Heading mark: three squares in a row, the last in the accent color.
+// Heading mark: three squares in a row, centered on the capitals, the last in
+// the accent color.
 main h2::before {
-  margin-right: 1.625rem;
-  background: var(--cell-notice);
-  box-shadow:
-    0.5rem 0 0 var(--cell-notice),
-    1rem 0 0 var(--accent);
+  background-image:
+    linear-gradient(var(--cell-notice), var(--cell-notice)),
+    linear-gradient(var(--cell-notice), var(--cell-notice)),
+    linear-gradient(var(--accent), var(--accent));
+  background-position:
+    0 0.27em,
+    0.27em 0.27em,
+    0.54em 0.27em;
 }
