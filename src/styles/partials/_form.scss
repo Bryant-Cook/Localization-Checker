@@ -115,20 +115,18 @@ input[type='checkbox'] {
   cursor: pointer;
   transition:
     background-color 120ms ease,
-    border-color 120ms ease;
+    border-color 120ms ease,
+    color 120ms ease;
 
   &--primary {
     border-color: var(--accent);
     background: var(--accent);
     color: var(--accent-ink);
 
+    // Hover inverts: the fill drops out and the text takes the accent color.
     &:hover:not(:disabled) {
-      border-color: color-mix(in srgb, var(--accent) 55%, var(--text));
-      background: color-mix(in srgb, var(--accent) 55%, var(--text));
-    }
-
-    &:active:not(:disabled) {
-      background: color-mix(in srgb, var(--accent) 85%, var(--bg));
+      background: transparent;
+      color: var(--accent);
     }
   }
 
@@ -141,7 +139,8 @@ input[type='checkbox'] {
   &--small {
     &:hover:not(:disabled) {
       border-color: var(--text);
-      background: var(--raised);
+      background: var(--text);
+      color: var(--bg);
     }
   }
 
@@ -305,7 +304,9 @@ input[type='checkbox'] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(12rem, auto) auto;
     gap: 0 1rem;
-    align-items: end;
+    // Top alignment: anything a browser extension adds under a field (like a
+    // password manager's icon) grows that field downward, not the row upward.
+    align-items: start;
 
     @media (max-width: 44rem) {
       grid-template-columns: minmax(0, 1fr);
@@ -316,7 +317,22 @@ input[type='checkbox'] {
   &__field {
     display: grid;
     grid-template-rows: auto 2.875rem;
+    align-content: start;
     gap: 0.3rem;
+  }
+
+  &__field > label,
+  &__spacer {
+    display: block;
+    font-size: $step--1;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+
+  @media (max-width: 44rem) {
+    &__spacer {
+      display: none;
+    }
   }
 
   &__save {

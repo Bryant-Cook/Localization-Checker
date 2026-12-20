@@ -117,9 +117,15 @@ function ScheduleForm({ onSchedule }: { onSchedule: Props["onSchedule"] }) {
             </select>
           </span>
         </div>
-        <button type="submit" className="button button--primary schedule__save" disabled={busy}>
-          {busy ? "Saving…" : "Save email report"}
-        </button>
+        <div className="schedule__field">
+          {/* Same height as a label, so the button lines up with the fields. */}
+          <span className="schedule__spacer" aria-hidden="true">
+            &nbsp;
+          </span>
+          <button type="submit" className="button button--primary schedule__save" disabled={busy}>
+            {busy ? "Saving…" : "Save email report"}
+          </button>
+        </div>
       </div>
       <p className="field__hint">A new address gets one confirmation email from Cloudflare first. Reports start after you click its link.</p>
       <p className="status" role="status" aria-live="polite">
