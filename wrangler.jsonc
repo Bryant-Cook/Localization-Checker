@@ -9,7 +9,7 @@
   "assets": {
     "directory": "./out",
     "binding": "ASSETS",
-    // Every request goes through the Worker first, for the private-link check.
+    // Every request goes through the Worker first, for the private-link login and noindex.
     "run_worker_first": true,
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
@@ -20,6 +20,11 @@
   ],
   "observability": { "enabled": true },
   "routes": [{ "pattern": "locale.morningreadout.com", "custom_domain": true }],
+  // Saved email schedules. The Mac runner reads them each morning (scripts/run-schedules.ts).
+  "kv_namespaces": [{ "binding": "SCHEDULES", "id": "212c834d550a428bb2629657cd508ddd" }],
+  // Sends reports to verified Email Routing addresses. REPORT_TO and RUNNER_TOKEN are secrets.
+  "send_email": [{ "name": "EMAIL" }],
+  "vars": { "REPORT_FROM": "reports@morningreadout.com" },
   "workers_dev": false,
   "preview_urls": false
 }

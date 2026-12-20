@@ -10,6 +10,15 @@ interface Env {
   ASSETS: Fetcher;
   /** The private key in the sign-in link. When it is not set (local dev), the site is open. */
   ACCESS_KEY?: string;
+  /** Saved email schedules, one KV key per schedule. */
+  SCHEDULES?: KVNamespace;
+  /** Sends the report emails. It can send only to addresses verified in Email Routing. */
+  EMAIL?: SendEmail;
+  /** The token the Mac runner sends as "Authorization: Bearer <token>". */
+  RUNNER_TOKEN?: string;
+  /** Where reports go. A secret, so the address is not in the repo. */
+  REPORT_TO?: string;
+  REPORT_FROM?: string;
   LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
 
@@ -145,6 +154,93 @@ async function getStatus(target: URL): Promise<Response> {
   }
 }
 
+interface Schedule {
+  id: string;
+  url: string;
+  keepTerms: string[];
+  checkLinks: boolean;
+  frequency: "daily" | "weekly";
+  createdAt: string;
+}
+
+const MAX_SCHEDULES = 25;
+
+/**
+ * GET lists the schedules (app or Mac runner). POST saves one and DELETE
+ * removes one (app only). The schedules hold no email address: every report
+ * goes to REPORT_TO.
+ */
+async function schedules(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!env.SCHEDULES) return json({ error: "Schedules are not set up on this server." }, 501);
+  if (!hasAccess(request, env)) return json({ error: "Open your private link first." }, 403);
+  const runner = fromRunner(request, env);
+  if (!runner && !fromApp(request)) return json({ error: "This API only answers the Localization Checker app." }, 403);
+
+  if (request.method === "GET") {
+    const list = await env.SCHEDULES.list({ prefix: "schedule:" });
+    const items = await Promise.all(list.keys.map((k) => env.SCHEDULES!.get<Schedule>(k.name, "json")));
+    return json({ schedules: items.filter(Boolean) });
+  }
+  if (runner) return json({ error: "The runner can only read schedules." }, 403);
+
+  if (request.method === "DELETE") {
+    const id = url.searchParams.get("id") ?? "";
+    if (!/^[a-z0-9-]{8,40}$/.test(id)) return json({ error: "Unknown schedule." }, 400);
+    await env.SCHEDULES.delete(`schedule:${id}`);
+    return json({ ok: true });
+  }
+
+  if (request.method === "POST") {
+    let body: Partial<Schedule>;
+    try {
+      body = (await request.json()) as Partial<Schedule>;
+    } catch {
+      return json({ error: "Send JSON." }, 400);
+    }
+    const target = safeTarget(body.url ?? null);
+    if (!target) return json({ error: "Enter a public http or https URL." }, 400);
+    const existing = await env.SCHEDULES.list({ prefix: "schedule:" });
+    if (existing.keys.length >= MAX_SCHEDULES) return json({ error: `You can save up to ${MAX_SCHEDULES} schedules. Remove one first.` }, 400);
+    const schedule: Schedule = {
+      id: crypto.randomUUID(),
+      url: target.href,
+      keepTerms: (Array.isArray(body.keepTerms) ? body.keepTerms : []).map(String).map((t) => t.slice(0, 80)).slice(0, 50),
+      checkLinks: body.checkLinks === true,
+      frequency: body.frequency === "weekly" ? "weekly" : "daily",
+      createdAt: new Date().toISOString(),
+    };
+    await env.SCHEDULES.put(`schedule:${schedule.id}`, JSON.stringify(schedule));
+    return json({ schedule });
+  }
+  return json({ error: "Use GET, POST, or DELETE." }, 405);
+}
+
+/** The Mac runner posts a finished report here, and the Worker emails it. */
+async function sendReport(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "POST") return json({ error: "Use POST." }, 405);
+  if (!fromRunner(request, env)) return json({ error: "Not allowed." }, 403);
+  if (!env.EMAIL || !env.REPORT_TO) return json({ error: "Email is not set up on this server." }, 501);
+  let body: { subject?: string; html?: string; text?: string };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return json({ error: "Send JSON." }, 400);
+  }
+  if (!body.subject || !body.html || !body.text) return json({ error: "Send subject, html, and text." }, 400);
+  try {
+    const result = await env.EMAIL.send({
+      from: { name: "Morning Readout", email: env.REPORT_FROM ?? "reports@morningreadout.com" },
+      to: env.REPORT_TO,
+      subject: body.subject.slice(0, 200),
+      html: body.html,
+      text: body.text,
+    });
+    return json({ ok: true, id: result.messageId });
+  } catch (error) {
+    return json({ error: `Cloudflare did not send the email: ${(error as Error).message}` }, 502);
+  }
+}
+
 const ACCESS_COOKIE = "mr_access";
 
 function cookie(request: Request, name: string): string | null {
@@ -155,26 +251,31 @@ function cookie(request: Request, name: string): string | null {
   return null;
 }
 
+function fromRunner(request: Request, env: Env): boolean {
+  return !!env.RUNNER_TOKEN && request.headers.get("Authorization") === `Bearer ${env.RUNNER_TOKEN}`;
+}
+
+/** True for you (the sign-in cookie or no key set, as in local dev) and for the Mac runner. */
+function hasAccess(request: Request, env: Env): boolean {
+  return !env.ACCESS_KEY || fromRunner(request, env) || cookie(request, ACCESS_COOKIE) === env.ACCESS_KEY;
+}
+
 /**
- * The site is private. Opening it once with ?key=<ACCESS_KEY> sets a one-year
- * cookie and redirects to the same page without the key. Every other request
- * without the cookie gets a plain 404, so the site looks like it is not there.
+ * The checker is public. Only the email schedules are private. Opening any page
+ * once with ?key=<ACCESS_KEY> sets a one-year cookie that unlocks them, then
+ * redirects to the same page without the key.
  */
-function gate(request: Request, env: Env, url: URL): Response | null {
-  if (!env.ACCESS_KEY) return null;
-  if (url.searchParams.get("key") === env.ACCESS_KEY) {
-    url.searchParams.delete("key");
-    return new Response(null, {
-      status: 302,
-      headers: {
-        Location: url.pathname + url.search,
-        "Set-Cookie": `${ACCESS_COOKIE}=${env.ACCESS_KEY}; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax`,
-        "Cache-Control": "no-store",
-      },
-    });
-  }
-  if (cookie(request, ACCESS_COOKIE) === env.ACCESS_KEY) return null;
-  return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" } });
+function keyLogin(env: Env, url: URL): Response | null {
+  if (!env.ACCESS_KEY || url.searchParams.get("key") !== env.ACCESS_KEY) return null;
+  url.searchParams.delete("key");
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: url.pathname + url.search,
+      "Set-Cookie": `${ACCESS_COOKIE}=${env.ACCESS_KEY}; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax`,
+      "Cache-Control": "no-store",
+    },
+  });
 }
 
 function noIndex(response: Response): Response {
@@ -186,9 +287,12 @@ function noIndex(response: Response): Response {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    const blocked = gate(request, env, url);
-    if (blocked) return noIndex(blocked);
+    const login = keyLogin(env, url);
+    if (login) return noIndex(login);
     if (!url.pathname.startsWith("/api/")) return noIndex(await env.ASSETS.fetch(request));
+
+    if (url.pathname === "/api/schedules") return noIndex(await schedules(request, env, url));
+    if (url.pathname === "/api/send-report") return noIndex(await sendReport(request, env));
 
     if (request.method !== "GET") return json({ error: "Use GET." }, 405);
     if (!fromApp(request)) return json({ error: "This API only answers the Localization Checker app." }, 403);
