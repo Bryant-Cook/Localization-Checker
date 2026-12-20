@@ -1,9 +1,12 @@
 // src/styles/partials/_results.scss
+// Issues read like an editor's marks on a proof: severities are circled notes,
+// and the quoted text carries the mark (a red wavy underline for text to
+// translate, a strike for something wrong, a caret for something missing).
 @use 'variables' as *;
 
 .results {
   display: grid;
-  gap: 1.5rem;
+  gap: 2rem;
 
   &__head {
     display: grid;
@@ -15,15 +18,12 @@
   }
 
   h2:focus-visible {
-    outline: 3px solid var(--accent);
+    outline: 3px solid var(--blue);
   }
 }
 
 .table-wrap {
   overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: $radius-panel;
-  background: var(--surface);
 }
 
 .summary {
@@ -33,13 +33,17 @@
 
   th,
   td {
-    padding: 0.7rem 1rem;
+    padding: 0.6rem 0.75rem 0.6rem 0;
     text-align: left;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  td {
+    width: 6rem;
   }
 
   thead th {
-    color: var(--muted);
+    border-bottom: 2px solid var(--ink);
     font-size: $step--1;
     font-weight: 650;
   }
@@ -48,20 +52,21 @@
     font-weight: 400;
   }
 
-  tbody tr:last-child > * {
-    border-bottom: 0;
-  }
-
   code {
     color: var(--muted);
   }
 }
 
 .locale {
+  display: grid;
+  gap: 1rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--rule);
+
   &__head {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
     gap: 0.75rem;
   }
@@ -73,29 +78,32 @@
   }
 
   &__url {
-    font-size: $step--1;
+    font-family: $font-mono;
+    font-size: 0.85rem;
   }
 }
 
 .clean {
-  color: var(--accent);
-  font-weight: 650;
+  color: var(--blue);
+  font-style: italic;
 }
 
 .groups {
   display: grid;
-  gap: 0.5rem;
 }
 
 .group {
-  border: 1px solid var(--line);
-  border-radius: $radius-small;
+  border-bottom: 1px solid var(--rule);
+
+  &:first-child {
+    border-top: 1px solid var(--rule);
+  }
 
   summary {
     display: flex;
     justify-content: space-between;
     gap: 1rem;
-    padding: 0.7rem 0.9rem;
+    padding: 0.7rem 0;
     cursor: pointer;
   }
 
@@ -112,53 +120,77 @@
 
 .issues {
   display: grid;
+  gap: 0.25rem;
+  padding: 0 0 1rem;
   list-style: none;
-  border-top: 1px solid var(--line);
 }
 
 .issue {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.35rem 0.75rem;
-  padding: 0.75rem 0.9rem;
-  border-bottom: 1px solid var(--line);
+  grid-template-columns: 6.25rem 1fr;
+  gap: 0.3rem 1rem;
+  padding: 0.6rem 0;
 
-  &:last-child {
-    border-bottom: 0;
+  &__message {
+    grid-column: 2;
   }
 
   &__detail {
     grid-column: 2;
-    padding: 0.4rem 0.6rem;
-    background: var(--bg);
-    border-radius: $radius-small;
-    color: var(--muted);
+    font-family: $font-mono;
+    font-size: 0.875rem;
+    color: var(--ink);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+
+    &--underline {
+      text-decoration: underline wavy var(--red);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 0.3em;
+      text-decoration-skip-ink: none;
+    }
+
+    &--strike {
+      text-decoration: line-through var(--red);
+      text-decoration-thickness: 1.5px;
+    }
+
+    &--caret::before {
+      content: '‸ ';
+      color: var(--red);
+      font-weight: 700;
+    }
+
+    &--plain {
+      color: var(--muted);
+    }
   }
 }
 
+// Circled notes, like an editor's marks in the margin.
 .badge {
+  grid-row: span 2;
+  justify-self: start;
   align-self: start;
-  padding: 0.1rem 0.55rem;
+  padding: 0.05rem 0.6rem;
+  border: 1.5px solid currentColor;
   border-radius: 999px;
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   font-weight: 650;
-  border: 1px solid currentColor;
 
   &--error {
-    color: var(--error);
-    background: var(--error-soft);
+    color: var(--red);
+    background: var(--red-soft);
   }
 
   &--warning {
-    color: var(--warning);
-    background: var(--warning-soft);
+    color: var(--amber);
+    background: var(--amber-soft);
   }
 
   &--notice {
-    color: var(--notice);
-    background: var(--notice-soft);
+    color: var(--blue);
+    background: var(--blue-soft);
   }
 }
 
@@ -166,8 +198,13 @@
   .issue {
     grid-template-columns: 1fr;
 
+    &__message,
     &__detail {
       grid-column: 1;
     }
+  }
+
+  .badge {
+    grid-row: auto;
   }
 }

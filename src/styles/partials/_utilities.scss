@@ -21,18 +21,12 @@
   z-index: 10;
   padding: 0.6rem 1rem;
   background: var(--ink);
-  color: var(--bg);
-  border-radius: $radius-small;
+  color: var(--sheet);
   transform: translateY(-200%);
 
   &:focus-visible {
     transform: none;
   }
-}
-
-.container {
-  width: min(100% - (2 * $gutter), $container);
-  margin-inline: auto;
 }
 
 .muted {

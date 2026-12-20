@@ -194,3 +194,19 @@ describe("brokenLinkIssues", () => {
     expect(issues[1].message).toContain("2 links");
   });
 });
+
+describe("false alarms", () => {
+  it("ignores the currency of free offers", () => {
+    const page = parsePage(
+      `<html><head><script type="application/ld+json">{"@type":"SoftwareApplication","offers":{"price":"0","priceCurrency":"USD"}}</script></head><body></body></html>`,
+      "https://shop.example/en-gb/", "https://shop.example/en-gb/", 200,
+    );
+    expect(page.priceCurrencies).toEqual([]);
+  });
+
+  it("treats an x-default redirect as a notice", () => {
+    const moved = { ...german, requestedUrl: "https://shop.example/", url: "https://shop.example/fr-fr/" };
+    const redirect = checkLocale(source, moved, "x-default", source.alternates, options).find((i) => i.check === "redirect");
+    expect(redirect?.severity).toBe("notice");
+  });
+});

@@ -1,46 +1,72 @@
 // src/styles/partials/_layout.scss
+// One sheet of proof paper on the desk. On wide screens a red margin line runs
+// down the left side, like a ruled proof sheet.
 @use 'variables' as *;
 
-.site-header {
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
+.sheet {
+  position: relative;
+  width: min(100% - 1.5rem, $sheet);
+  margin: clamp(0.75rem, 3vw, 2.5rem) auto;
+  background: var(--sheet);
+  box-shadow: var(--sheet-shadow);
 
-  &__inner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    min-height: 4rem;
+  @media (min-width: $bp-md) {
+    &::before {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      left: $margin-rule;
+      width: 1px;
+      background: var(--red);
+      opacity: 0.45;
+    }
   }
+}
+
+.sheet__inner {
+  padding: $pad;
+
+  @media (min-width: $bp-md) {
+    padding-left: calc(#{$margin-rule} + #{$pad});
+  }
+}
+
+.site-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 2px solid var(--ink);
 
   &__name {
+    font-family: $font-serif;
+    font-size: $step-1;
     font-weight: 650;
+    letter-spacing: -0.01em;
   }
 }
 
 .theme-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.45rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
+  padding: 0.25rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--muted);
+  background: none;
   color: var(--ink);
   font: inherit;
   font-size: $step--1;
   cursor: pointer;
 
   &[aria-pressed='true'] {
-    border-color: var(--accent);
-    color: var(--accent);
+    border-bottom-color: var(--blue);
+    color: var(--blue);
   }
 }
 
 .main {
   display: grid;
-  gap: 1.75rem;
-  padding-block: clamp(2rem, 6vw, 4rem);
+  gap: 2.5rem;
+  padding-block: 2.5rem 1rem;
 }
 
 .intro {
@@ -54,18 +80,17 @@
   }
 }
 
-.panel {
+.block {
   display: grid;
   gap: 1.25rem;
-  padding: clamp(1.25rem, 3vw, 2rem);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: $radius-panel;
+  padding-top: 2rem;
+  border-top: 1px solid var(--rule);
 }
 
 .site-footer {
-  padding-block: 2rem 3rem;
-  border-top: 1px solid var(--line);
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--rule);
   font-size: $step--1;
 }
 
@@ -76,4 +101,5 @@
 .status {
   color: var(--muted);
   font-size: $step--1;
+  font-style: italic;
 }

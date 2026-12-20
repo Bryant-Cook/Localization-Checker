@@ -6,7 +6,7 @@
 import { useId, useState, type RefObject } from "react";
 import { displayName } from "@/lib/locales";
 import { CHECK_LABELS, countBySeverity, groupByCheck, toCsv, toMarkdown } from "@/lib/report";
-import type { Issue, LocaleReport, Report, Severity } from "@/lib/types";
+import type { CheckId, Issue, LocaleReport, Report, Severity } from "@/lib/types";
 
 interface Props {
   report: Report;
@@ -15,6 +15,23 @@ interface Props {
 }
 
 const SEVERITY_LABEL: Record<Severity, string> = { error: "Error", warning: "Warning", notice: "Notice" };
+
+// The proof mark each check puts on its quoted text: underline what needs
+// translating, strike what is wrong, and put a caret where something is missing.
+const MARK: Partial<Record<CheckId, "underline" | "strike" | "caret">> = {
+  "untranslated-text": "underline",
+  "wrong-language": "underline",
+  "untranslated-meta": "underline",
+  "alt-untranslated": "underline",
+  currency: "strike",
+  "number-format": "strike",
+  "broken-link": "strike",
+  "cross-locale-link": "strike",
+  "alt-missing": "caret",
+  "hreflang-return": "caret",
+  "hreflang-self": "caret",
+  "hreflang-set": "caret",
+};
 
 function download(name: string, type: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -42,7 +59,7 @@ function IssueList({ issues }: { issues: Issue[] }) {
         <li key={i} className={`issue issue--${issue.severity}`}>
           <span className={`badge badge--${issue.severity}`}>{SEVERITY_LABEL[issue.severity]}</span>
           <span className="issue__message">{issue.message}</span>
-          {issue.detail && <code className="issue__detail">{issue.detail}</code>}
+          {issue.detail && <code className={`issue__detail issue__detail--${MARK[issue.check] ?? "plain"}`}>{issue.detail}</code>}
         </li>
       ))}
     </ul>
@@ -163,7 +180,7 @@ export default function Results({ report, headingRef, onPaste }: Props) {
         </table>
       </div>
 
-      <section className="panel locale" id="locale-source" aria-labelledby="locale-source-title">
+      <section className="locale" id="locale-source" aria-labelledby="locale-source-title">
         <h3 id="locale-source-title">Source page</h3>
         <p className="locale__url">
           <a href={report.source.url}>{report.source.url}</a>
@@ -174,7 +191,7 @@ export default function Results({ report, headingRef, onPaste }: Props) {
       {report.locales.map((locale) => {
         const titleId = `locale-${locale.hreflang}-title`;
         return (
-          <section key={locale.hreflang} className="panel locale" id={`locale-${locale.hreflang}`} aria-labelledby={titleId}>
+          <section key={locale.hreflang} className="locale" id={`locale-${locale.hreflang}`} aria-labelledby={titleId}>
             <div className="locale__head">
               <h3 id={titleId}>
                 {displayName(locale.hreflang)} <code>{locale.hreflang}</code>

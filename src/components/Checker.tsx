@@ -148,7 +148,7 @@ export default function Checker() {
 
   return (
     <>
-      <form className="panel form" onSubmit={find} aria-describedby={sourceError ? `${ids.url}-error` : undefined}>
+      <form className="form" onSubmit={find} aria-describedby={sourceError ? `${ids.url}-error` : undefined}>
         <div className="field">
           <label htmlFor={ids.url}>Page to check</label>
           <p className="field__hint" id={`${ids.url}-hint`}>
@@ -227,7 +227,7 @@ export default function Checker() {
       </p>
 
       {source && phase !== "idle" && (
-        <section className="panel" aria-labelledby="choose-title">
+        <section className="block" aria-labelledby="choose-title">
           <h2 id="choose-title" ref={chooseHeading} tabIndex={-1}>
             Language versions
           </h2>

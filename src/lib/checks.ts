@@ -126,7 +126,10 @@ export function checkLocale(
   if (target.status !== 200) {
     issues.push({ check: "reachable", severity: "error", message: `The page returned HTTP ${target.status}.`, detail: target.requestedUrl });
   }
-  if (!sameUrl(target.url, target.requestedUrl)) {
+  if (tag.isDefault && !sameUrl(target.url, target.requestedUrl)) {
+    // x-default often sends visitors to their own language, so a redirect is expected.
+    issues.push({ check: "redirect", severity: "notice", message: "The x-default URL redirects, which is normal when it picks a language for the visitor.", detail: `${target.requestedUrl} → ${target.url}` });
+  } else if (!sameUrl(target.url, target.requestedUrl)) {
     const other = alternates.find((a) => sameUrl(a.href, target.url) && a.hreflang !== hreflang);
     issues.push(other
       ? { check: "redirect", severity: "error", message: `The page redirects to the ${other.hreflang} version.`, detail: `${target.requestedUrl} → ${target.url}` }

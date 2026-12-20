@@ -71,9 +71,14 @@ function collectCurrencies(value: unknown, out: Set<string>, depth = 0): void {
     for (const item of value) collectCurrencies(item, out, depth + 1);
     return;
   }
-  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    if (key === "priceCurrency" && typeof child === "string") out.add(child.trim().toUpperCase());
-    else collectCurrencies(child, out, depth + 1);
+  const obj = value as Record<string, unknown>;
+  // A free offer (price 0) says nothing about the shop's currency, so skip it.
+  const price = obj.price ?? obj.lowPrice;
+  const free = price !== undefined && Number(price) === 0;
+  for (const [key, child] of Object.entries(obj)) {
+    if (key === "priceCurrency" && typeof child === "string") {
+      if (!free) out.add(child.trim().toUpperCase());
+    } else collectCurrencies(child, out, depth + 1);
   }
 }
 

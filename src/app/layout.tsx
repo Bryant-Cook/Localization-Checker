@@ -24,29 +24,30 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <head>
-        <link rel="preload" href="/fonts/atkinson.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/source-sans.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/source-serif.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body suppressHydrationWarning>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        <header className="site-header">
-          <div className="container site-header__inner">
-            <p className="site-header__name">Localization Checker</p>
-            <ThemeToggle />
+        <div className="sheet">
+          <div className="sheet__inner">
+            <header className="site-header">
+              <p className="site-header__name">Localization Checker</p>
+              <ThemeToggle />
+            </header>
+            <main id="main" className="main">
+              {children}
+            </main>
+            <footer className="site-footer">
+              <p className="muted">
+                Built by <a href="https://bryantcook.com">Bryant Cook</a>. A Cloudflare Worker fetches each page, and your browser runs the checks. Nothing is stored.
+              </p>
+            </footer>
           </div>
-        </header>
-        <main id="main" className="container main">
-          {children}
-        </main>
-        <footer className="site-footer">
-          <div className="container">
-            <p className="muted">
-              Built by <a href="https://bryantcook.com">Bryant Cook</a>. Pages are fetched by a Cloudflare Worker and checked in your browser. Nothing is stored.
-            </p>
-          </div>
-        </footer>
+        </div>
       </body>
     </html>
   );

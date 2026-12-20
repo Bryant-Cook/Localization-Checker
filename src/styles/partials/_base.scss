@@ -1,46 +1,64 @@
 // src/styles/partials/_base.scss
 @use 'variables' as *;
 
+$latin: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+
 @font-face {
-  font-family: 'Atkinson';
+  font-family: 'Source Serif';
   font-style: normal;
   font-display: swap;
-  font-weight: 200 800;
-  src: url('/fonts/atkinson.woff2') format('woff2-variations');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
+  font-weight: 200 900;
+  src: url('/fonts/source-serif.woff2') format('woff2-variations');
+  unicode-range: $latin;
+}
+
+@font-face {
+  font-family: 'Source Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url('/fonts/source-sans.woff2') format('woff2-variations');
+  unicode-range: $latin;
+}
+
+@font-face {
+  font-family: 'Source Code';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url('/fonts/source-code.woff2') format('woff2-variations');
+  unicode-range: $latin;
 }
 
 :root {
-  --bg: #{$light-bg};
-  --surface: #{$light-surface};
+  --desk: #{$light-desk};
+  --sheet: #{$light-sheet};
   --ink: #{$light-ink};
   --muted: #{$light-muted};
-  --line: #{$light-line};
-  --accent: #{$light-accent};
-  --accent-soft: #{$light-accent-soft};
-  --error: #{$light-error};
-  --error-soft: #{$light-error-soft};
-  --warning: #{$light-warning};
-  --warning-soft: #{$light-warning-soft};
-  --notice: #{$light-notice};
-  --notice-soft: #{$light-notice-soft};
+  --rule: #{$light-rule};
+  --red: #{$light-red};
+  --red-soft: #{$light-red-soft};
+  --blue: #{$light-blue};
+  --blue-soft: #{$light-blue-soft};
+  --amber: #{$light-amber};
+  --amber-soft: #{$light-amber-soft};
+  --sheet-shadow: 0 1px 2px rgb(20 24 32 / 0.06), 0 12px 32px -12px rgb(20 24 32 / 0.18);
   color-scheme: light;
 }
 
 .dark-theme {
-  --bg: #{$dark-bg};
-  --surface: #{$dark-surface};
+  --desk: #{$dark-desk};
+  --sheet: #{$dark-sheet};
   --ink: #{$dark-ink};
   --muted: #{$dark-muted};
-  --line: #{$dark-line};
-  --accent: #{$dark-accent};
-  --accent-soft: #{$dark-accent-soft};
-  --error: #{$dark-error};
-  --error-soft: #{$dark-error-soft};
-  --warning: #{$dark-warning};
-  --warning-soft: #{$dark-warning-soft};
-  --notice: #{$dark-notice};
-  --notice-soft: #{$dark-notice-soft};
+  --rule: #{$dark-rule};
+  --red: #{$dark-red};
+  --red-soft: #{$dark-red-soft};
+  --blue: #{$dark-blue};
+  --blue-soft: #{$dark-blue-soft};
+  --amber: #{$dark-amber};
+  --amber-soft: #{$dark-amber-soft};
+  --sheet-shadow: 0 0 0 1px #{$dark-rule};
   color-scheme: dark;
 }
 
@@ -57,27 +75,28 @@ html {
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--desk);
   color: var(--ink);
-  font-family: $font-family;
+  font-family: $font-sans;
   font-size: $step-0;
-  line-height: 1.6;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
 
 h1,
 h2,
-h3,
-h4 {
+h3 {
   margin: 0;
-  font-weight: 650;
-  line-height: 1.15;
-  letter-spacing: -0.015em;
+  font-family: $font-serif;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
   text-wrap: balance;
 }
 
 h1 {
   font-size: $step-3;
+  font-weight: 650;
 }
 
 h2 {
@@ -100,29 +119,28 @@ ol {
 }
 
 a {
-  color: var(--accent);
-  text-decoration-thickness: 0.08em;
-  text-underline-offset: 0.2em;
+  color: var(--blue);
+  text-decoration-thickness: 0.07em;
+  text-underline-offset: 0.18em;
   overflow-wrap: anywhere;
 
   &:hover {
-    text-decoration-thickness: 0.14em;
+    text-decoration-thickness: 0.13em;
   }
 }
 
 code {
   font-family: $font-mono;
-  font-size: 0.9em;
+  font-size: 0.88em;
 }
 
 :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--blue);
   outline-offset: 3px;
-  border-radius: 2px;
 }
 
 ::selection {
-  background: var(--accent-soft);
+  background: var(--blue-soft);
   color: var(--ink);
 }
 
