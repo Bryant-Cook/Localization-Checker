@@ -84,7 +84,7 @@ function IssueRow({ issue }: { issue: Issue }) {
 }
 
 /** Saves this check as a daily or weekly email. Shown only to the owner. */
-function ScheduleForm({ onSchedule }: { onSchedule: Props["onSchedule"] }) {
+function ScheduleForm({ onSchedule, owner }: { onSchedule: Props["onSchedule"]; owner: boolean }) {
   const id = useId();
   const [frequency, setFrequency] = useState<"daily" | "weekly">("daily");
   const [busy, setBusy] = useState(false);
@@ -92,15 +92,16 @@ function ScheduleForm({ onSchedule }: { onSchedule: Props["onSchedule"] }) {
   return (
     <div className="schedule">
       <label htmlFor={id}>Email me this report</label>
+      {!owner && <p className="field__hint">Email reports are private to the owner of this checker. If that is you, open your private sign-in link once in this browser.</p>}
       <div className="schedule__row">
-        <select id={id} value={frequency} onChange={(e) => setFrequency(e.target.value as "daily" | "weekly")}>
+        <select id={id} disabled={!owner} value={frequency} onChange={(e) => setFrequency(e.target.value as "daily" | "weekly")}>
           <option value="daily">Every morning</option>
           <option value="weekly">Every Monday morning</option>
         </select>
         <button
           type="button"
           className="button button--secondary"
-          disabled={busy}
+          disabled={busy || !owner}
           onClick={async () => {
             setBusy(true);
             setMessage(await onSchedule(frequency));
@@ -205,7 +206,7 @@ export default function Results({ report, headingRef, onPaste, onSchedule }: Pro
         </div>
       </div>
 
-      {owner && <ScheduleForm onSchedule={onSchedule} />}
+      <ScheduleForm onSchedule={onSchedule} owner={owner} />
 
       <ul className="legend" aria-label="What the colors mean">
         <li>

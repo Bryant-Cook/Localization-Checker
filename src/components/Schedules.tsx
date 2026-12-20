@@ -18,7 +18,16 @@ export default function Schedules({ version }: { version: number }) {
     };
   }, [version]);
 
-  if (!items) return null;
+  if (!items) {
+    return (
+      <section className="block schedules" aria-labelledby="schedules-title">
+        <h2 id="schedules-title">Email reports</h2>
+        <p className="muted">
+          Save a check as a daily or weekly email, and get only the problems that are new since the last report. Email reports are private to the owner of this checker. If that is you, open your private sign-in link once in this browser.
+        </p>
+      </section>
+    );
+  }
 
   async function remove(item: Schedule) {
     if (await deleteSchedule(item.id)) {
