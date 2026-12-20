@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Window } from "happy-dom";
-import { allIssues, buildEmail, fingerprint, type EmailSection } from "../src/lib/email";
+import { allIssues, buildEmail, fingerprint, stableKey, type EmailSection } from "../src/lib/email";
 import { runLighthouse } from "../src/lib/lighthouse";
 import { parsePage } from "../src/lib/parse";
 import { buildReport, type FetchedPage } from "../src/lib/report";
@@ -131,6 +131,9 @@ function notify(title: string, message: string) {
   }
 }
 
+/** Lighthouse checks: measured, so they vary from run to run. */
+const measured = (check: string) => check.startsWith("lighthouse-");
+
 async function sendWithRetry(email: { to: string; subject: string; html: string; text: string }) {
   let last: Error | null = null;
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -169,17 +172,21 @@ async function main() {
       const issues = allIssues(report);
       const keys = issues.map(({ where, issue }) => fingerprint(where, issue));
       const statePath = join(STATE_DIR, `${schedule.id}.json`);
-      const before = existsSync(statePath) ? new Set<string>(JSON.parse(readFileSync(statePath, "utf8"))) : null;
+      const before = existsSync(statePath) ? new Set<string>((JSON.parse(readFileSync(statePath, "utf8")) as string[]).map(stableKey)) : null;
       const now = new Set(keys);
+      // Two Lighthouse problems on one page can share a key once numbers are left out.
+      const uniqueKeys = [...now];
       if (!sections.has(schedule.email)) sections.set(schedule.email, []);
       sections.get(schedule.email)!.push({
         report,
         firstRun: !before,
-        newIssues: before ? issues.filter(({ where, issue }) => !before.has(fingerprint(where, issue))) : [],
-        fixedCount: before ? [...before].filter((k) => !now.has(k)).length : 0,
+        // Lighthouse findings come and go between runs as lab timings vary, so only the
+        // page's own problems count as new or fixed. Lighthouse ones still show in the list.
+        newIssues: before ? issues.filter(({ where, issue }) => !measured(issue.check) && !before.has(fingerprint(where, issue))) : [],
+        fixedCount: before ? [...before].filter((k) => !measured(k.split("|", 2)[1] ?? "") && !now.has(k)).length : 0,
         stopUrl: schedule.stopToken ? `${API}/stop?${new URLSearchParams({ id: schedule.id, t: schedule.stopToken })}` : undefined,
       });
-      nextState.set(statePath, keys);
+      nextState.set(statePath, uniqueKeys);
       stateOf.set(sections.get(schedule.email)!.at(-1)!, statePath);
       console.log(`Checked ${schedule.url}: ${report.locales.length + 1} pages, ${issues.length} issues.`);
     } catch (error) {
@@ -192,6 +199,8 @@ async function main() {
     const email = { to, ...buildEmail(list) };
     if (DRY) {
       console.log(`To: ${to}\nSubject: ${email.subject}\n\n${email.text}`);
+      // EMAIL_HTML=<folder> also writes the HTML, to look at it in a browser.
+      if (process.env.EMAIL_HTML) writeFileSync(join(process.env.EMAIL_HTML, `email-${sections.size > 1 ? to.replace(/\W+/g, "-") : "preview"}.html`), email.html);
       continue;
     }
     try {

@@ -19,9 +19,19 @@ export interface EmailSection {
   stopUrl?: string;
 }
 
-/** A stable key for an issue, so two runs can be compared. */
+/**
+ * A stable key for an issue, so two runs can be compared. Lighthouse problems
+ * carry a measured number ("Speed Index: 6.4 s") that changes on every run:
+ * the key leaves the numbers out, so the same slow page is not new each day.
+ */
 export function fingerprint(where: string, issue: Issue): string {
-  return [where, issue.check, issue.message, issue.detail ?? ""].join("|");
+  return stableKey([where, issue.check, issue.message, issue.detail ?? ""].join("|"));
+}
+
+/** Leaves the numbers out of a Lighthouse key. Also reads keys saved before this rule. */
+export function stableKey(key: string): string {
+  const [, check = ""] = key.split("|", 2);
+  return check.startsWith("lighthouse-") ? key.replace(/\d+(?:[.,]\d+)?/g, "#") : key;
 }
 
 /** Every issue in a report, with the language it belongs to. */
@@ -46,9 +56,63 @@ const C = {
 };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const font = "font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+// No Roboto: a machine with only an italic Roboto installed shows the whole email in italics.
+const font = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 const whereName = (where: string) => (where === "source" ? "Source page" : `${displayName(where)} (${where})`);
+const SEVERITY_ORDER: Record<string, number> = { error: 0, warning: 1, notice: 2 };
+/** The most problems one page's section lists, new ones first. */
+export const LISTED = 20;
+
+/** One problem, with every page it was found on. */
+export interface IssueGroup {
+  issue: Issue;
+  /** The message, with a range when the measured number differs by page. */
+  message: string;
+  wheres: string[];
+}
+
+const NUMBER = /\d[\d,]*(?:\.\d+)?/;
+// Lighthouse problems group by message alone, numbers left out. Other problems also need
+// the same detail: two different untranslated strings are two problems.
+const groupKey = (issue: Issue) =>
+  issue.check.startsWith("lighthouse-")
+    ? `${issue.severity}|${issue.check}|${issue.message.replace(new RegExp(NUMBER.source, "g"), "#")}`
+    : `${issue.severity}|${issue.check}|${issue.message}|${issue.detail ?? ""}`;
+
+/** Puts the same problem on several pages into one group, in first-seen order. */
+export function groupIssues(items: Array<{ where: string; issue: Issue }>): IssueGroup[] {
+  const groups = new Map<string, { issue: Issue; messages: string[]; wheres: string[] }>();
+  for (const { where, issue } of items) {
+    const key = groupKey(issue);
+    const group = groups.get(key) ?? { issue, messages: [], wheres: [] };
+    group.messages.push(issue.message);
+    if (!group.wheres.includes(where)) group.wheres.push(where);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ issue, messages, wheres }) => {
+    const values = messages.map((m) => m.match(NUMBER)?.[0]).filter((v): v is string => !!v);
+    const nums = values.map((v) => Number(v.replace(/,/g, "")));
+    if (new Set(messages).size < 2 || nums.length !== messages.length) return { issue, message: issue.message, wheres };
+    const low = values[nums.indexOf(Math.min(...nums))];
+    const high = values[nums.indexOf(Math.max(...nums))];
+    return { issue, message: issue.message.replace(NUMBER, low === high ? low : `${low} to ${high}`), wheres };
+  });
+}
+
+/** The problems a section lists: every new one first, then the ones still open, worst first, up to LISTED. */
+export function listedIssues(s: EmailSection): { fresh: IssueGroup[]; open: IssueGroup[]; more: number } {
+  const bySeverity = (a: { issue: Issue }, b: { issue: Issue }) => SEVERITY_ORDER[a.issue.severity] - SEVERITY_ORDER[b.issue.severity];
+  const newKeys = new Set(s.newIssues.map(({ where, issue }) => fingerprint(where, issue)));
+  const freshAll = s.firstRun ? [] : groupIssues(s.newIssues).sort(bySeverity);
+  const openAll = groupIssues(allIssues(s.report).filter(({ where, issue }) => !newKeys.has(fingerprint(where, issue)))).sort(bySeverity);
+  const fresh = freshAll.slice(0, LISTED);
+  const open = openAll.slice(0, LISTED - fresh.length);
+  return { fresh, open, more: freshAll.length + openAll.length - fresh.length - open.length };
+}
+
+/** The page an issue was found on. */
+const pageUrl = (report: Report, where: string) => (where === "source" ? report.source.url : (report.locales.find((l) => l.hreflang === where)?.url ?? report.source.url));
 
 function scores(lh: LighthouseResult | undefined): string {
   if (!lh || lh.error) return "";
@@ -69,16 +133,19 @@ function sectionHtml(s: EmailSection): string {
     return `<tr><td style="${cell}">${esc(name)}</td><td style="${cell};color:${c.error ? C.error : C.muted}">${c.error}</td><td style="${cell};color:${c.warning ? C.warning : C.muted}">${c.warning}</td><td style="${cell};color:${C.muted}">${c.notice}</td>${withLh ? `<td style="${cell}">${scores(lh)}</td>` : ""}</tr>`;
   };
   const rows = [row("Source page", r.sourceIssues, r.sourceLighthouse), ...r.locales.map((l) => row(`${displayName(l.hreflang)} (${l.hreflang})`, l.issues, l.lighthouse))].join("");
-  const fresh = s.newIssues.slice(0, 20);
-  const newList = fresh.length
-    ? `<p style="margin:20px 0 8px;${font};font-size:15px;font-weight:600;color:${C.text}">New since the last report</p>
-<ul style="margin:0;padding-left:20px;${font};font-size:14px;line-height:1.5;color:${C.text}">${fresh
-        .map(
-          ({ where, issue }) =>
-            `<li style="margin-bottom:8px"><span style="color:${issue.severity === "error" ? C.error : issue.severity === "warning" ? C.warning : C.notice};font-weight:600">${issue.severity === "error" ? "Error" : issue.severity === "warning" ? "Warning" : "Notice"}.</span> ${esc(whereName(where))}, ${esc(CHECK_LABELS[issue.check])}: ${esc(issue.message)}${issue.detail ? `<br><span style="color:${C.muted};font-family:Menlo,Consolas,monospace;font-size:12px">${esc(issue.detail.split("\n")[0].slice(0, 160))}</span>` : ""}</li>`,
-        )
-        .join("")}</ul>${s.newIssues.length > fresh.length ? `<p style="${font};font-size:13px;color:${C.muted}">${s.newIssues.length - fresh.length} more new problems are in the full report.</p>` : ""}`
-    : "";
+  const { fresh, open: still, more } = listedIssues(s);
+  const pages = (wheres: string[]) => {
+    const shown = wheres.slice(0, 4).map((w) => `<a href="${esc(pageUrl(r, w))}" style="color:${C.accent}">${esc(whereName(w))}</a>`);
+    return `${shown.join(", ")}${wheres.length > 4 ? ` and ${n(wheres.length - 4, "more page", "more pages")}` : ""}`;
+  };
+  const item = ({ issue, message, wheres }: IssueGroup) =>
+    `<li style="margin-bottom:10px"><span style="color:${issue.severity === "error" ? C.error : issue.severity === "warning" ? C.warning : C.notice};font-weight:600">${issue.severity === "error" ? "Error" : issue.severity === "warning" ? "Warning" : "Notice"}.</span> ${esc(CHECK_LABELS[issue.check])}: ${esc(message)}${issue.detail ? `<br><span style="color:${C.muted};font-family:Menlo,Consolas,monospace;font-size:12px;word-break:break-all">${esc(issue.detail.split("\n")[0].slice(0, 160))}</span>` : ""}<br><span style="color:${C.muted};font-size:13px">On ${pages(wheres)}</span></li>`;
+  const list = (title: string, items: IssueGroup[]) =>
+    items.length
+      ? `<p style="margin:20px 0 8px;${font};font-size:15px;font-weight:600;color:${C.text}">${title}</p>
+<ul style="margin:0;padding-left:20px;${font};font-size:14px;line-height:1.5;color:${C.text}">${items.map(item).join("")}</ul>`
+      : "";
+  const newList = `${list("New since the last report", fresh)}${list(s.firstRun ? "Problems found" : "Still open", still)}${more > 0 ? `<p style="${font};font-size:13px;color:${C.muted}">${n(more, "more problem is", "more problems are")} in the full report.</p>` : ""}`;
   const open = `${APP_URL}?url=${encodeURIComponent(r.source.url)}`;
   return `<tr><td style="padding:24px;background:${C.surface};border:1px solid ${C.line};border-radius:8px">
 <p style="margin:0;${font};font-size:18px;font-weight:600;color:${C.text};word-break:break-all">${esc(r.source.url)}</p>
@@ -98,7 +165,17 @@ function sectionText(s: EmailSection): string {
     r.source.url,
     `${r.locales.length + 1} pages: ${total.error} errors, ${total.warning} warnings, ${total.notice} notices.`,
     s.firstRun ? "First report for this page." : `${s.newIssues.length} new, ${s.fixedCount} fixed since the last report.`,
-    ...s.newIssues.slice(0, 20).map(({ where, issue }) => `- ${issue.severity}: ${whereName(where)}, ${CHECK_LABELS[issue.check]}: ${issue.message}`),
+    ...(() => {
+      const { fresh, open, more } = listedIssues(s);
+      const line = ({ issue, message, wheres }: IssueGroup) =>
+        `- ${issue.severity}: ${CHECK_LABELS[issue.check]}: ${message}\n  On ${wheres.map((w) => `${whereName(w)} (${pageUrl(r, w)})`).join(", ")}`;
+      return [
+        ...(fresh.length ? ["", "New since the last report:", ...fresh.map(line)] : []),
+        ...(open.length ? ["", s.firstRun ? "Problems found:" : "Still open:", ...open.map(line)] : []),
+        ...(more > 0 ? [`${more} more in the full report.`] : []),
+        "",
+      ];
+    })(),
     `${APP_URL}?url=${encodeURIComponent(r.source.url)}`,
     ...(s.stopUrl ? [`Stop these emails: ${s.stopUrl}`] : []),
   ];
