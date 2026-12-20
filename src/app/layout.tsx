@@ -34,7 +34,24 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         </a>
         <header className="site-header">
           <div className="container site-header__inner">
-            <p className="site-header__name">Localization Checker</p>
+            <p className="site-header__name">
+              {/* The favicon's language grid, drawn inline so it stays sharp. Decorative. */}
+              <svg className="site-header__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                <rect width="32" height="32" rx="7" fill="#10141a" />
+                <g transform="translate(5 5)">
+                  <rect width="6" height="6" rx="1.2" fill="#1f3550" />
+                  <rect x="8" width="6" height="6" rx="1.2" fill="#1f3550" />
+                  <rect x="16" width="6" height="6" rx="1.2" fill="#8fbaff" />
+                  <rect y="8" width="6" height="6" rx="1.2" fill="#1f3550" />
+                  <rect x="8" y="8" width="6" height="6" rx="1.2" fill="#e8673f" />
+                  <rect x="16" y="8" width="6" height="6" rx="1.2" fill="#1f3550" />
+                  <rect y="16" width="6" height="6" rx="1.2" fill="#5a3d1a" />
+                  <rect x="8" y="16" width="6" height="6" rx="1.2" fill="#1f3550" />
+                  <rect x="16" y="16" width="6" height="6" rx="1.2" fill="#1f3550" />
+                </g>
+              </svg>
+              Localization Checker
+            </p>
             <ThemeToggle />
           </div>
         </header>
@@ -42,7 +59,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           {children}
         </main>
         <footer className="container site-footer">
-          <p className="muted">A Cloudflare Worker fetches each page, and your browser runs the checks. Nothing is stored.</p>
+          <p className="muted">A Cloudflare Worker fetches each page, and your browser runs the checks. Nothing is stored unless you save an email report.</p>
         </footer>
       </body>
     </html>

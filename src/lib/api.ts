@@ -80,7 +80,21 @@ export interface Schedule {
   checkLinks: boolean;
   lighthouse: boolean;
   frequency: "daily" | "weekly";
+  email: string;
+  /** Whether the address clicked Cloudflare's confirmation link. null when unknown. */
+  confirmed?: boolean | null;
   createdAt: string;
+}
+
+/** Unlocks email reports in this browser with the owner code. Returns an error message or null. */
+export async function unlock(code: string): Promise<string | null> {
+  try {
+    const res = await fetch("/api/unlock", { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ code: code.trim() }) });
+    if (res.ok) return null;
+    return ((await res.json()) as { error?: string }).error ?? "That owner code did not work.";
+  } catch {
+    return "The checker's server did not answer. Try again.";
+  }
 }
 
 /** The saved email schedules, or null when this browser has not opened the private link. */
@@ -94,10 +108,10 @@ export async function listSchedules(): Promise<Schedule[] | null> {
   }
 }
 
-export async function saveSchedule(body: Omit<Schedule, "id" | "createdAt">): Promise<{ error?: string; schedule?: Schedule; replaced?: boolean }> {
+export async function saveSchedule(body: Omit<Schedule, "id" | "createdAt" | "confirmed">): Promise<{ error?: string; schedule?: Schedule; replaced?: boolean }> {
   try {
     const res = await fetch("/api/schedules", { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    if (res.status === 403) return { error: "Only the owner can save email reports. Open your private link first." };
+    if (res.status === 403) return { error: "Enter the owner code to save email reports in this browser." };
     const json = (await res.json()) as { error?: string; schedule?: Schedule; replaced?: boolean };
     return json.error ? { error: json.error } : { schedule: json.schedule, replaced: json.replaced };
   } catch {

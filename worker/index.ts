@@ -16,8 +16,11 @@ interface Env {
   EMAIL?: SendEmail;
   /** The token the Mac runner sends as "Authorization: Bearer <token>". */
   RUNNER_TOKEN?: string;
-  /** Where reports go. A secret, so the address is not in the repo. */
+  /** The address for schedules saved before each one had its own. A secret. */
   REPORT_TO?: string;
+  /** Cloudflare API token that can only read and add Email Routing addresses. */
+  CF_EMAIL_TOKEN?: string;
+  CF_ACCOUNT_ID?: string;
   REPORT_FROM?: string;
   LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
@@ -161,16 +164,42 @@ interface Schedule {
   checkLinks: boolean;
   lighthouse: boolean;
   frequency: "daily" | "weekly";
+  /** Where this report goes. Cloudflare sends only to addresses that confirmed. */
+  email: string;
   createdAt: string;
+}
+
+const EMAIL_RE = /^[^\s@<>",;]{1,64}@[^\s@<>",;]{1,255}\.[a-z]{2,}$/i;
+
+/** Email Routing addresses on the account, lower-cased, with whether each confirmed. */
+async function recipients(env: Env): Promise<Map<string, boolean> | null> {
+  if (!env.CF_EMAIL_TOKEN || !env.CF_ACCOUNT_ID) return null;
+  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/email/routing/addresses?per_page=50`, {
+    headers: { Authorization: `Bearer ${env.CF_EMAIL_TOKEN}` },
+  });
+  if (!res.ok) return null;
+  const body = (await res.json()) as { result?: Array<{ email: string; verified?: string | null }> };
+  return new Map((body.result ?? []).map((a) => [a.email.toLowerCase(), !!a.verified]));
+}
+
+/** Adds an address to Email Routing. Cloudflare then emails it a confirmation link. */
+async function addRecipient(env: Env, email: string): Promise<boolean> {
+  if (!env.CF_EMAIL_TOKEN || !env.CF_ACCOUNT_ID) return false;
+  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/email/routing/addresses`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.CF_EMAIL_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  return res.ok;
 }
 
 const MAX_SCHEDULES = 25;
 const LIST_KEY = "schedules";
 
 /** Reads the list. The first time, it moves the old one-key-per-schedule entries into it. */
-async function readSchedules(kv: KVNamespace): Promise<Schedule[]> {
+async function readSchedules(kv: KVNamespace, fallbackEmail = ""): Promise<Schedule[]> {
   const stored = await kv.get<Schedule[]>(LIST_KEY, "json");
-  if (stored) return stored;
+  if (stored) return stored.map((s) => ({ ...s, email: s.email || fallbackEmail }));
   const old = await kv.list({ prefix: "schedule:" });
   const items = (await Promise.all(old.keys.map((k) => kv.get<Schedule>(k.name, "json")))).filter((s): s is Schedule => !!s);
   await kv.put(LIST_KEY, JSON.stringify(items));
@@ -180,8 +209,7 @@ async function readSchedules(kv: KVNamespace): Promise<Schedule[]> {
 
 /**
  * GET lists the schedules (app or Mac runner). POST saves one and DELETE
- * removes one (app only). The schedules hold no email address: every report
- * goes to REPORT_TO.
+ * removes one (app only). Each schedule has its own address.
  */
 async function schedules(request: Request, env: Env, url: URL): Promise<Response> {
   if (!env.SCHEDULES) return json({ error: "Schedules are not set up on this server." }, 501);
@@ -190,14 +218,17 @@ async function schedules(request: Request, env: Env, url: URL): Promise<Response
   if (!runner && !fromApp(request)) return json({ error: "This API only answers the Localization Checker app." }, 403);
 
   if (request.method === "GET") {
-    return json({ schedules: await readSchedules(env.SCHEDULES) });
+    const items = await readSchedules(env.SCHEDULES, env.REPORT_TO);
+    if (runner) return json({ schedules: items });
+    const known = await recipients(env);
+    return json({ schedules: items.map((s) => ({ ...s, confirmed: known?.get(s.email.toLowerCase()) ?? null })) });
   }
   if (runner) return json({ error: "The runner can only read schedules." }, 403);
 
   if (request.method === "DELETE") {
     const id = url.searchParams.get("id") ?? "";
     if (!/^[a-z0-9-]{8,40}$/.test(id)) return json({ error: "Unknown schedule." }, 400);
-    const items = await readSchedules(env.SCHEDULES);
+    const items = await readSchedules(env.SCHEDULES, env.REPORT_TO);
     await env.SCHEDULES.put(LIST_KEY, JSON.stringify(items.filter((s) => s.id !== id)));
     return json({ ok: true });
   }
@@ -211,9 +242,11 @@ async function schedules(request: Request, env: Env, url: URL): Promise<Response
     }
     const target = safeTarget(body.url ?? null);
     if (!target) return json({ error: "Enter a public http or https URL." }, 400);
-    const items = await readSchedules(env.SCHEDULES);
-    // Saving the same page again replaces its old settings instead of sending two emails.
-    const same = items.find((s) => s.url === target.href);
+    const email = String(body.email ?? "").trim();
+    if (!EMAIL_RE.test(email)) return json({ error: "Enter the email address to send the report to." }, 400);
+    const items = await readSchedules(env.SCHEDULES, env.REPORT_TO);
+    // Saving the same page for the same address again replaces its old settings.
+    const same = items.find((s) => s.url === target.href && s.email.toLowerCase() === email.toLowerCase());
     if (!same && items.length >= MAX_SCHEDULES) return json({ error: `You can save up to ${MAX_SCHEDULES} email reports. Stop one first.` }, 400);
     const schedule: Schedule = {
       id: same?.id ?? crypto.randomUUID(),
@@ -222,10 +255,18 @@ async function schedules(request: Request, env: Env, url: URL): Promise<Response
       checkLinks: body.checkLinks === true,
       lighthouse: body.lighthouse === true,
       frequency: body.frequency === "weekly" ? "weekly" : "daily",
+      email,
       createdAt: new Date().toISOString(),
     };
+    const known = await recipients(env);
+    if (!known) return json({ error: "Email is not set up on this server." }, 501);
+    let confirmed = known.get(email.toLowerCase());
+    if (confirmed === undefined) {
+      if (!(await addRecipient(env, email))) return json({ error: "Cloudflare would not add that address. Check it and try again." }, 502);
+      confirmed = false;
+    }
     await env.SCHEDULES.put(LIST_KEY, JSON.stringify([...items.filter((s) => s.id !== schedule.id), schedule]));
-    return json({ schedule, replaced: !!same });
+    return json({ schedule: { ...schedule, confirmed }, replaced: !!same });
   }
   return json({ error: "Use GET, POST, or DELETE." }, 405);
 }
@@ -234,18 +275,22 @@ async function schedules(request: Request, env: Env, url: URL): Promise<Response
 async function sendReport(request: Request, env: Env): Promise<Response> {
   if (request.method !== "POST") return json({ error: "Use POST." }, 405);
   if (!fromRunner(request, env)) return json({ error: "Not allowed." }, 403);
-  if (!env.EMAIL || !env.REPORT_TO) return json({ error: "Email is not set up on this server." }, 501);
-  let body: { subject?: string; html?: string; text?: string };
+  if (!env.EMAIL || !env.SCHEDULES) return json({ error: "Email is not set up on this server." }, 501);
+  let body: { to?: string; subject?: string; html?: string; text?: string };
   try {
     body = (await request.json()) as typeof body;
   } catch {
     return json({ error: "Send JSON." }, 400);
   }
   if (!body.subject || !body.html || !body.text) return json({ error: "Send subject, html, and text." }, 400);
+  // Mail goes only to an address that a saved schedule names.
+  const to = body.to ?? env.REPORT_TO ?? "";
+  const saved = await readSchedules(env.SCHEDULES, env.REPORT_TO);
+  if (!saved.some((s) => s.email.toLowerCase() === to.toLowerCase())) return json({ error: "No saved report goes to that address." }, 400);
   try {
     const result = await env.EMAIL.send({
       from: { name: "Morning Readout", email: env.REPORT_FROM ?? "reports@morningreadout.com" },
-      to: env.REPORT_TO,
+      to,
       subject: body.subject.slice(0, 200),
       html: body.html,
       text: body.text,
@@ -293,6 +338,25 @@ function keyLogin(env: Env, url: URL): Response | null {
   });
 }
 
+/** The owner code box in the app: the same key as the private link, typed in. */
+async function unlock(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "POST" || !fromApp(request)) return json({ error: "Not allowed." }, 403);
+  if (env.LIMITER) {
+    const { success } = await env.LIMITER.limit({ key: `unlock:${request.headers.get("CF-Connecting-IP") ?? "unknown"}` });
+    if (!success) return json({ error: "Too many tries. Wait a minute." }, 429);
+  }
+  let code = "";
+  try {
+    code = String(((await request.json()) as { code?: unknown }).code ?? "").trim();
+  } catch {
+    return json({ error: "Send JSON." }, 400);
+  }
+  if (!env.ACCESS_KEY || code !== env.ACCESS_KEY) return json({ error: "That owner code is not right." }, 403);
+  const res = json({ ok: true });
+  res.headers.set("Set-Cookie", `${ACCESS_COOKIE}=${env.ACCESS_KEY}; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax`);
+  return res;
+}
+
 function noIndex(response: Response): Response {
   const out = new Response(response.body, response);
   out.headers.set("X-Robots-Tag", "noindex, nofollow");
@@ -308,6 +372,7 @@ export default {
 
     if (url.pathname === "/api/schedules") return noIndex(await schedules(request, env, url));
     if (url.pathname === "/api/send-report") return noIndex(await sendReport(request, env));
+    if (url.pathname === "/api/unlock") return noIndex(await unlock(request, env));
 
     if (request.method !== "GET") return json({ error: "Use GET." }, 405);
     if (!fromApp(request)) return json({ error: "This API only answers the Localization Checker app." }, 403);

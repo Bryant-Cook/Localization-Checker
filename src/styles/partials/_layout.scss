@@ -20,8 +20,17 @@
   }
 
   &__name {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
     color: var(--accent);
     font-weight: 700;
+  }
+
+  &__mark {
+    flex: none;
+    width: 1.75rem;
+    height: 1.75rem;
   }
 }
 

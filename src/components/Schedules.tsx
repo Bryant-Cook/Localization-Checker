@@ -29,7 +29,7 @@ export default function Schedules({ saved }: { saved: Schedule | null }) {
       <section className="block schedules" aria-labelledby="schedules-title">
         <h2 id="schedules-title">Email reports</h2>
         <p className="muted">
-          Save a check as a daily or weekly email, and get only the problems that are new since the last report. Email reports are private to the owner of this checker. If that is you, open your private sign-in link once in this browser.
+          Save a check as a daily or weekly email, and get only the problems that are new since the last report. Saved reports show here after you enter the owner code in the email form under a check.
         </p>
       </section>
     );
@@ -56,9 +56,10 @@ export default function Schedules({ saved }: { saved: Schedule | null }) {
               <div>
                 <p className="schedules__url">{item.url}</p>
                 <p className="muted">
-                  {item.frequency === "daily" ? "Every morning" : "Every Monday morning"}
+                  To {item.email}, {item.frequency === "daily" ? "every morning" : "every Monday morning"}
                   {item.lighthouse ? ", with Lighthouse" : ""}
                   {item.checkLinks ? ", with link checks" : ""}
+                  {item.confirmed === false ? ". Waiting for the address to confirm Cloudflare's email." : ""}
                 </p>
               </div>
               <button type="button" className="button button--small" onClick={() => remove(item)}>

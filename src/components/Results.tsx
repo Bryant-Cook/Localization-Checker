@@ -5,7 +5,7 @@
 // severity in words, so color is never the only signal.
 
 import { useEffect, useId, useState, type RefObject } from "react";
-import { listSchedules } from "@/lib/api";
+import { listSchedules, unlock } from "@/lib/api";
 import { displayName } from "@/lib/locales";
 import { COLUMNS, countBySeverity, sortIssues, toCsv, toMarkdown, worstSeverity } from "@/lib/report";
 import type { Issue, LighthouseResult, LocaleReport, Report, Severity } from "@/lib/types";
@@ -14,7 +14,8 @@ interface Props {
   report: Report;
   headingRef: RefObject<HTMLHeadingElement | null>;
   onPaste: (hreflang: string, html: string) => void;
-  onSchedule: (frequency: "daily" | "weekly") => Promise<string>;
+  onSchedule: (frequency: "daily" | "weekly", email: string) => Promise<string>;
+  onUnlock: () => void;
 }
 
 const SEVERITY_LABEL: Record<Severity, string> = { error: "Error", warning: "Warning", notice: "Notice" };
@@ -83,40 +84,69 @@ function IssueRow({ issue }: { issue: Issue }) {
   );
 }
 
-/** Saves this check as a daily or weekly email. Shown only to the owner. */
-function ScheduleForm({ onSchedule, owner }: { onSchedule: Props["onSchedule"]; owner: boolean }) {
-  const id = useId();
+/** Saves this check as a daily or weekly email. The owner code unlocks it in a new browser. */
+function ScheduleForm({ onSchedule, owner, onUnlock }: { onSchedule: Props["onSchedule"]; owner: boolean; onUnlock: () => void }) {
+  const ids = { email: useId(), when: useId(), code: useId(), hint: useId() };
   const [frequency, setFrequency] = useState<"daily" | "weekly">("daily");
+  const [email, setEmail] = useState(() => (typeof window === "undefined" ? "" : (localStorage.getItem("reportEmail") ?? "")));
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    if (!owner) {
+      const error = await unlock(code);
+      if (error) {
+        setMessage(error);
+        setBusy(false);
+        return;
+      }
+      setCode("");
+      onUnlock();
+    }
+    localStorage.setItem("reportEmail", email.trim());
+    setMessage(await onSchedule(frequency, email.trim()));
+    setBusy(false);
+  }
+
   return (
-    <div className="schedule">
-      <label htmlFor={id}>Email me this report</label>
-      {!owner && <p className="field__hint">Email reports are private to the owner of this checker. If that is you, open your private sign-in link once in this browser.</p>}
+    <form className="schedule" onSubmit={submit} aria-labelledby={ids.hint}>
+      <h3 className="schedule__title" id={ids.hint}>
+        Email me this report
+      </h3>
       <div className="schedule__row">
-        <span className="select">
-          <select id={id} disabled={!owner} value={frequency} onChange={(e) => setFrequency(e.target.value as "daily" | "weekly")}>
-            <option value="daily">Every morning</option>
-            <option value="weekly">Every Monday morning</option>
-          </select>
-        </span>
-        <button
-          type="button"
-          className="button button--secondary"
-          disabled={busy || !owner}
-          onClick={async () => {
-            setBusy(true);
-            setMessage(await onSchedule(frequency));
-            setBusy(false);
-          }}
-        >
+        <div className="schedule__field schedule__field--wide">
+          <label htmlFor={ids.email}>Send to</label>
+          <input id={ids.email} type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </div>
+        <div className="schedule__field">
+          <label htmlFor={ids.when}>How often</label>
+          <span className="select">
+            <select id={ids.when} value={frequency} onChange={(e) => setFrequency(e.target.value as "daily" | "weekly")}>
+              <option value="daily">Every morning</option>
+              <option value="weekly">Every Monday morning</option>
+            </select>
+          </span>
+        </div>
+        {!owner && (
+          <div className="schedule__field">
+            <label htmlFor={ids.code}>Owner code</label>
+            <input id={ids.code} type="password" autoComplete="current-password" required value={code} onChange={(e) => setCode(e.target.value)} />
+          </div>
+        )}
+        <button type="submit" className="button button--secondary schedule__save" disabled={busy}>
           {busy ? "Saving…" : "Save email report"}
         </button>
       </div>
+      <p className="field__hint">
+        A new address gets one confirmation email from Cloudflare first. Reports start after you click its link.
+      </p>
       <p className="status" role="status" aria-live="polite">
         {message}
       </p>
-    </div>
+    </form>
   );
 }
 
@@ -141,7 +171,7 @@ function PasteForm({ locale, onPaste }: { locale: LocaleReport; onPaste: Props["
   );
 }
 
-export default function Results({ report, headingRef, onPaste, onSchedule }: Props) {
+export default function Results({ report, headingRef, onPaste, onSchedule, onUnlock }: Props) {
   const rows: Row[] = [
     { key: SOURCE, name: "Source page", tag: report.source.lang ?? "", url: report.source.url, issues: report.sourceIssues, locale: null, lighthouse: report.sourceLighthouse },
     ...report.locales.map((l) => ({ key: l.hreflang, name: displayName(l.hreflang), tag: l.hreflang, url: l.url, issues: l.issues, locale: l, lighthouse: l.lighthouse })),
@@ -208,7 +238,14 @@ export default function Results({ report, headingRef, onPaste, onSchedule }: Pro
         </div>
       </div>
 
-      <ScheduleForm onSchedule={onSchedule} owner={owner} />
+      <ScheduleForm
+        onSchedule={onSchedule}
+        owner={owner}
+        onUnlock={() => {
+          setOwner(true);
+          onUnlock();
+        }}
+      />
 
       <ul className="legend" aria-label="What the colors mean">
         <li>

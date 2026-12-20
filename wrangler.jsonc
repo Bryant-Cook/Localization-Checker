@@ -24,7 +24,8 @@
   "kv_namespaces": [{ "binding": "SCHEDULES", "id": "212c834d550a428bb2629657cd508ddd" }],
   // Sends reports to verified Email Routing addresses. REPORT_TO and RUNNER_TOKEN are secrets.
   "send_email": [{ "name": "EMAIL" }],
-  "vars": { "REPORT_FROM": "reports@morningreadout.com" },
+  "vars": { "REPORT_FROM": "reports@morningreadout.com",
+    "CF_ACCOUNT_ID": "524e177155bbd6e0e35113d1025d0eba" },
   "workers_dev": false,
   "preview_urls": false
 }

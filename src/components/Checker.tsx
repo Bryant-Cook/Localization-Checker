@@ -36,6 +36,7 @@ export default function Checker() {
   const [lighthouse, setLighthouse] = useState(false);
   const [sourceLighthouse, setSourceLighthouse] = useState<LighthouseResult | undefined>();
   const [savedSchedule, setSavedSchedule] = useState<Schedule | null>(null);
+  const [unlocked, setUnlocked] = useState(0);
   const [manual, setManual] = useState("");
   const [source, setSource] = useState<PageFacts | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
@@ -158,12 +159,15 @@ export default function Checker() {
     setStatus(`Checked the pasted HTML for ${displayName(hreflang)}.`);
   }
 
-  async function schedule(frequency: "daily" | "weekly"): Promise<string> {
+  async function schedule(frequency: "daily" | "weekly", email: string): Promise<string> {
     if (!source) return "Run a check first.";
-    const result = await saveSchedule({ url: source.url, keepTerms: options().keepTerms, checkLinks, lighthouse, frequency });
+    const result = await saveSchedule({ url: source.url, keepTerms: options().keepTerms, checkLinks, lighthouse, frequency, email });
     if (result.error) return result.error;
     if (result.schedule) setSavedSchedule(result.schedule);
     const when = frequency === "daily" ? "every morning" : "every Monday morning";
+    if (result.schedule && result.schedule.confirmed === false) {
+      return `Saved. Cloudflare sent a confirmation email to ${email}. Click its link, and reports start ${when}.`;
+    }
     return result.replaced
       ? `Updated. This page was already saved, so it now emails ${when} with these settings.`
       : `Saved. You will get this report by email ${when}. It is listed under Email reports at the bottom of the page.`;
@@ -326,9 +330,9 @@ export default function Checker() {
         </section>
       )}
 
-      {report && <Results report={report} headingRef={resultsHeading} onPaste={pasteLocale} onSchedule={schedule} />}
+      {report && <Results report={report} headingRef={resultsHeading} onPaste={pasteLocale} onSchedule={schedule} onUnlock={() => setUnlocked((n) => n + 1)} />}
 
-      <Schedules saved={savedSchedule} />
+      <Schedules key={unlocked} saved={savedSchedule} />
     </>
   );
 }

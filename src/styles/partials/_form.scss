@@ -43,6 +43,8 @@
 
 input[type='url'],
 input[type='text'],
+input[type='email'],
+input[type='password'],
 select,
 textarea {
   width: 100%;
@@ -235,14 +237,15 @@ input[type='checkbox'] {
   border-radius: $radius;
   background: var(--surface);
 
-  label {
-    font-weight: 600;
+  &__title {
+    font-size: 1.05rem;
   }
 
   &__row {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.75rem;
+    align-items: flex-end;
+    gap: 0.75rem 1rem;
 
 
   }
@@ -297,4 +300,31 @@ input[type='checkbox'] {
     transform: translateY(-70%) rotate(45deg);
     pointer-events: none;
   }
+}
+
+.schedule__field {
+  display: grid;
+  gap: 0.3rem;
+
+  label {
+    font-weight: 600;
+    font-size: $step--1;
+  }
+
+  &--wide {
+    flex: 1 1 16rem;
+  }
+
+  input[type='password'] {
+    min-height: 2.75rem;
+  }
+}
+
+// The fields and the button share one height so they line up in the row.
+.schedule input,
+.schedule select,
+.schedule__save {
+  box-sizing: border-box;
+  height: 2.875rem;
+  min-height: 0;
 }

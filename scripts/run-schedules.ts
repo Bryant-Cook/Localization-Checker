@@ -53,6 +53,7 @@ interface Schedule {
   checkLinks: boolean;
   lighthouse?: boolean;
   frequency: "daily" | "weekly";
+  email: string;
 }
 
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -129,7 +130,7 @@ function notify(title: string, message: string) {
   }
 }
 
-async function sendWithRetry(email: { subject: string; html: string; text: string }) {
+async function sendWithRetry(email: { to: string; subject: string; html: string; text: string }) {
   let last: Error | null = null;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
@@ -156,9 +157,11 @@ async function main() {
   if (!due.length) return;
 
   mkdirSync(STATE_DIR, { recursive: true });
-  const sections: EmailSection[] = [];
+  // One email per address, holding every report that goes there.
+  const sections = new Map<string, EmailSection[]>();
   const failures: string[] = [];
   const nextState = new Map<string, string[]>();
+  const stateOf = new Map<EmailSection, string>();
   for (const schedule of due) {
     try {
       const report = await check(schedule);
@@ -167,13 +170,15 @@ async function main() {
       const statePath = join(STATE_DIR, `${schedule.id}.json`);
       const before = existsSync(statePath) ? new Set<string>(JSON.parse(readFileSync(statePath, "utf8"))) : null;
       const now = new Set(keys);
-      sections.push({
+      if (!sections.has(schedule.email)) sections.set(schedule.email, []);
+      sections.get(schedule.email)!.push({
         report,
         firstRun: !before,
         newIssues: before ? issues.filter(({ where, issue }) => !before.has(fingerprint(where, issue))) : [],
         fixedCount: before ? [...before].filter((k) => !now.has(k)).length : 0,
       });
       nextState.set(statePath, keys);
+      stateOf.set(sections.get(schedule.email)!.at(-1)!, statePath);
       console.log(`Checked ${schedule.url}: ${report.locales.length + 1} pages, ${issues.length} issues.`);
     } catch (error) {
       failures.push(`${schedule.url}: ${(error as Error).message}`);
@@ -181,15 +186,19 @@ async function main() {
     }
   }
 
-  if (sections.length) {
-    const email = buildEmail(sections);
+  for (const [to, list] of sections) {
+    const email = { to, ...buildEmail(list) };
     if (DRY) {
-      console.log(`Subject: ${email.subject}\n\n${email.text}`);
-    } else {
+      console.log(`To: ${to}\nSubject: ${email.subject}\n\n${email.text}`);
+      continue;
+    }
+    try {
       const id = await sendWithRetry(email);
-      console.log(`Sent "${email.subject}" (${id}).`);
+      console.log(`Sent "${email.subject}" to ${to} (${id}).`);
       // Save the comparison state only after the email went out.
-      for (const [path, keys] of nextState) writeFileSync(path, JSON.stringify(keys));
+      for (const [path, keys] of nextState) if (list.some((s) => stateOf.get(s) === path)) writeFileSync(path, JSON.stringify(keys));
+    } catch (error) {
+      failures.push(`Email to ${to}: ${(error as Error).message}. If the address is new, it may not have clicked Cloudflare's confirmation link yet.`);
     }
   }
   if (failures.length) notify("Morning Readout: a check failed", failures.join(" "));
