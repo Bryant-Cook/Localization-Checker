@@ -10,6 +10,7 @@ import { sameUrl } from "@/lib/checks";
 import { displayName } from "@/lib/locales";
 import { buildReport, type FetchedPage } from "@/lib/report";
 import type { Alternate, LighthouseResult, PageFacts, Report } from "@/lib/types";
+import { fromQuery, toQuery } from "@/lib/share";
 import Results from "./Results";
 import Schedules from "./Schedules";
 
@@ -47,20 +48,43 @@ export default function Checker() {
   const [report, setReport] = useState<Report | null>(null);
   const chooseHeading = useRef<HTMLHeadingElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
+  // Set when a bookmark or email link opened the page: the languages to pick before
+  // the check runs by itself.
+  const auto = useRef<{ langs: string[] } | null>(null);
 
-  // Links in the email open the checker with ?url=, so fill the field from it.
+  // A bookmark or an email button opens the checker with the check in the address
+  // (?url=...&langs=...), so fill in the settings and run the same check again.
   useEffect(() => {
-    const fromLink = new URLSearchParams(window.location.search).get("url");
+    const link = fromQuery(window.location.search);
+    if (!link) return;
     // After the first render, so the static HTML and the first client render match.
-    if (fromLink) queueMicrotask(() => setUrl(fromLink));
+    queueMicrotask(() => {
+      setUrl(link.url);
+      setKeepTerms(link.keepTerms.join(", "));
+      setCheckLinks(link.checkLinks);
+      setLighthouse(link.lighthouse && !!PSI_KEY);
+      setManual(link.manual);
+      auto.current = { langs: link.langs };
+      void findPage(link.url, link.manual);
+    });
+    // Runs once, on the first load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // When the page and its languages are found for a bookmark or email link, run the check.
+  useEffect(() => {
+    if (phase !== "choosing" || !auto.current) return;
+    auto.current = null;
+    void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
 
   const options = () => ({ keepTerms: keepTerms.split(",").map((t) => t.trim()).filter(Boolean) });
 
   // Alternates to offer: the source's own hreflang links plus any added by hand.
-  const alternates = (facts: PageFacts | null): Alternate[] => {
+  const alternates = (facts: PageFacts | null, manualText = manual): Alternate[] => {
     const seen = new Set<string>();
-    return [...(facts?.alternates ?? []), ...parseManual(manual)].filter((a) => {
+    return [...(facts?.alternates ?? []), ...parseManual(manualText)].filter((a) => {
       const key = `${a.hreflang.toLowerCase()} ${a.href}`;
       if (seen.has(key)) return false;
       seen.add(key);
@@ -68,11 +92,16 @@ export default function Checker() {
     });
   };
 
-  const choosable = (facts: PageFacts | null) => alternates(facts).filter((a) => !facts || !sameUrl(a.href, facts.url));
+  const choosable = (facts: PageFacts | null, manualText = manual) =>
+    alternates(facts, manualText).filter((a) => !facts || !sameUrl(a.href, facts.url));
 
-  function acceptSource(facts: PageFacts) {
+  function acceptSource(facts: PageFacts, manualText = manual) {
     setSource(facts);
-    setSelected(new Set(choosable(facts).map((a) => a.hreflang)));
+    const offered = choosable(facts, manualText).map((a) => a.hreflang);
+    // A bookmark or email link names its languages; any the page no longer lists are skipped.
+    const asked = new Set(auto.current?.langs.map((l) => l.toLowerCase()) ?? []);
+    const wanted = offered.filter((l) => asked.has(l.toLowerCase()));
+    setSelected(new Set(wanted.length ? wanted : offered));
     setPhase("choosing");
     setStatus(`Found ${facts.alternates.length} hreflang links on the page.`);
     requestAnimationFrame(() => chooseHeading.current?.focus());
@@ -80,12 +109,17 @@ export default function Checker() {
 
   async function find(event: React.FormEvent) {
     event.preventDefault();
+    auto.current = null;
+    await findPage(url);
+  }
+
+  async function findPage(target: string, manualText = manual) {
     setPhase("finding");
     setSourceError(null);
     setSourceBlocked(false);
     setReport(null);
     setStatus("Loading the page…");
-    const typed = normalizeUrl(url);
+    const typed = normalizeUrl(target);
     let result = await loadPage(typed);
     // Some sites answer only on www, so try that before giving up on "example.com".
     const www = withWww(typed);
@@ -94,13 +128,14 @@ export default function Checker() {
       if (second.facts) result = second;
     }
     if (!result.facts) {
+      auto.current = null;
       setSourceError(result.error ?? "The page could not be loaded.");
       setSourceBlocked(!!result.blocked);
       setPhase("idle");
       setStatus(result.error ?? "The page could not be loaded.");
       return;
     }
-    acceptSource(result.facts);
+    acceptSource(result.facts, manualText);
   }
 
   function applyPastedSource() {
@@ -112,7 +147,11 @@ export default function Checker() {
   async function run() {
     if (!source) return;
     const all = alternates(source);
-    const list = choosable(source).filter((a) => selected.has(a.hreflang));
+    const offered = choosable(source);
+    const list = offered.filter((a) => selected.has(a.hreflang));
+    // Put the check in the address bar, so a bookmark or a shared link runs it again.
+    const langs = list.length === offered.length ? [] : list.map((a) => a.hreflang);
+    window.history.replaceState(null, "", toQuery({ url: source.url, langs, keepTerms: options().keepTerms, checkLinks, lighthouse, manual }));
     // The source keeps the alternates added by hand, so the checks know about them.
     const fullSource: PageFacts = { ...source, alternates: all };
     setPhase("checking");
@@ -173,6 +212,7 @@ export default function Checker() {
   }
 
   function reset() {
+    window.history.replaceState(null, "", window.location.pathname);
     setPhase("idle");
     setSource(null);
     setReport(null);

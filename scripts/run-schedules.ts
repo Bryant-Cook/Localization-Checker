@@ -184,6 +184,7 @@ async function main() {
         // page's own problems count as new or fixed. Lighthouse ones still show in the list.
         newIssues: before ? issues.filter(({ where, issue }) => !measured(issue.check) && !before.has(fingerprint(where, issue))) : [],
         fixedCount: before ? [...before].filter((k) => !measured(k.split("|", 2)[1] ?? "") && !now.has(k)).length : 0,
+        settings: { keepTerms: schedule.keepTerms, checkLinks: schedule.checkLinks, lighthouse: !!schedule.lighthouse },
         stopUrl: schedule.stopToken ? `${API}/stop?${new URLSearchParams({ id: schedule.id, t: schedule.stopToken })}` : undefined,
       });
       nextState.set(statePath, uniqueKeys);

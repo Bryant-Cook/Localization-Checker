@@ -5,6 +5,7 @@
 
 import { displayName } from "./locales";
 import { CHECK_LABELS, countBySeverity } from "./report";
+import { toQuery } from "./share";
 import type { Issue, LighthouseResult, Report } from "./types";
 
 export const APP_URL = "https://locale.morningreadout.com/";
@@ -17,7 +18,12 @@ export interface EmailSection {
   firstRun: boolean;
   /** Link that stops this report. */
   stopUrl?: string;
+  /** The schedule's settings, so "Open this page in the checker" runs the same check. */
+  settings?: { keepTerms: string[]; checkLinks: boolean; lighthouse: boolean };
 }
+
+/** The checker link for a report: it opens the page and runs the same check. */
+export const openLink = (s: EmailSection) => `${APP_URL}${toQuery({ url: s.report.source.url, ...s.settings })}`;
 
 /**
  * A stable key for an issue, so two runs can be compared. Lighthouse problems
@@ -150,7 +156,7 @@ function sectionHtml(s: EmailSection): string {
 <ul style="margin:0;padding-left:20px;${font};font-size:14px;line-height:1.5;color:${C.text}">${items.map(item).join("")}</ul>`
       : "";
   const newList = `${list("New since the last report", fresh)}${list(s.firstRun ? "Problems found" : "Still open", still)}${more > 0 ? `<p style="${font};font-size:13px;color:${C.muted}">${n(more, "more problem is", "more problems are")} in the full report.</p>` : ""}`;
-  const open = `${APP_URL}?url=${encodeURIComponent(r.source.url)}`;
+  const open = openLink(s);
   return `<tr><td style="padding:24px;background:${C.surface};border:1px solid ${C.line};border-radius:8px">
 <p style="margin:0;${font};font-size:18px;font-weight:600;word-break:break-all"><a href="${esc(open)}" style="color:${C.accent};text-decoration:underline">${esc(r.source.url)}</a></p>
 <p style="margin:6px 0 16px;${font};font-size:14px;color:${C.muted}">${n(r.locales.length + 1, "page", "pages")}: ${n(total.error, "error", "errors")}, ${n(total.warning, "warning", "warnings")}, ${n(total.notice, "notice", "notices")}. ${esc(change)}</p>
@@ -180,7 +186,7 @@ function sectionText(s: EmailSection): string {
         "",
       ];
     })(),
-    `${APP_URL}?url=${encodeURIComponent(r.source.url)}`,
+    openLink(s),
     ...(s.stopUrl ? [`Stop these emails: ${s.stopUrl}`] : []),
   ];
   return lines.join("\n");

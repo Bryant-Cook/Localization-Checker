@@ -62,3 +62,13 @@ describe("grouping", () => {
     expect(groups[1]).toMatchObject({ message: "2 links have no text", wheres: ["source", "fr-fr"] });
   });
 });
+
+describe("check links", () => {
+  it("round-trips a check through the address", async () => {
+    const { toQuery, fromQuery } = await import("../src/lib/share");
+    const q = toQuery({ url: "https://www.lee.com/us/en_US/home", langs: ["en-GB", "fr-FR"], keepTerms: ["Lee", "Wrangler"], checkLinks: true, lighthouse: false, manual: "de-DE https://www.lee.com/de" });
+    expect(fromQuery(q)).toEqual({ url: "https://www.lee.com/us/en_US/home", langs: ["en-GB", "fr-FR"], keepTerms: ["Lee", "Wrangler"], checkLinks: true, lighthouse: false, manual: "de-DE https://www.lee.com/de" });
+    expect(fromQuery("?foo=1")).toBeNull();
+    expect(toQuery({ url: "https://a.com/" })).toBe("?url=https%3A%2F%2Fa.com%2F");
+  });
+});
