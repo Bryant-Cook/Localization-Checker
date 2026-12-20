@@ -1,0 +1,278 @@
+"use client";
+// src/components/Checker.tsx
+// The whole check flow: find a page's language versions, choose which to check,
+// load them through the Worker, and show the report.
+
+import { useId, useRef, useState } from "react";
+import { linkStatus, loadPage, pastedPage, pool } from "@/lib/api";
+import { sameUrl } from "@/lib/checks";
+import { displayName } from "@/lib/locales";
+import { buildReport, type FetchedPage } from "@/lib/report";
+import type { Alternate, PageFacts, Report } from "@/lib/types";
+import Results from "./Results";
+
+type Phase = "idle" | "finding" | "choosing" | "checking" | "done";
+
+const LINKS_PER_PAGE = 25;
+
+function parseManual(text: string): Alternate[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/))
+    .filter((parts) => parts.length >= 2 && /^https?:\/\//.test(parts[1]))
+    .map(([hreflang, href]) => ({ hreflang, href }));
+}
+
+export default function Checker() {
+  const ids = { url: useId(), keep: useId(), links: useId(), manual: useId(), paste: useId() };
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [url, setUrl] = useState("");
+  const [keepTerms, setKeepTerms] = useState("");
+  const [checkLinks, setCheckLinks] = useState(false);
+  const [manual, setManual] = useState("");
+  const [source, setSource] = useState<PageFacts | null>(null);
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const [sourceBlocked, setSourceBlocked] = useState(false);
+  const [sourceHtml, setSourceHtml] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [status, setStatus] = useState("");
+  const [pages, setPages] = useState<FetchedPage[]>([]);
+  const [report, setReport] = useState<Report | null>(null);
+  const chooseHeading = useRef<HTMLHeadingElement>(null);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
+
+  const options = () => ({ keepTerms: keepTerms.split(",").map((t) => t.trim()).filter(Boolean) });
+
+  // Alternates to offer: the source's own hreflang links plus any added by hand.
+  const alternates = (facts: PageFacts | null): Alternate[] => {
+    const seen = new Set<string>();
+    return [...(facts?.alternates ?? []), ...parseManual(manual)].filter((a) => {
+      const key = `${a.hreflang.toLowerCase()} ${a.href}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
+
+  const choosable = (facts: PageFacts | null) => alternates(facts).filter((a) => !facts || !sameUrl(a.href, facts.url));
+
+  function acceptSource(facts: PageFacts) {
+    setSource(facts);
+    setSelected(new Set(choosable(facts).map((a) => a.hreflang)));
+    setPhase("choosing");
+    setStatus(`Found ${facts.alternates.length} hreflang links on the page.`);
+    requestAnimationFrame(() => chooseHeading.current?.focus());
+  }
+
+  async function find(event: React.FormEvent) {
+    event.preventDefault();
+    setPhase("finding");
+    setSourceError(null);
+    setSourceBlocked(false);
+    setReport(null);
+    setStatus("Loading the page…");
+    const result = await loadPage(url.trim());
+    if (!result.facts) {
+      setSourceError(result.error ?? "The page could not be loaded.");
+      setSourceBlocked(!!result.blocked);
+      setPhase("idle");
+      setStatus(result.error ?? "The page could not be loaded.");
+      return;
+    }
+    acceptSource(result.facts);
+  }
+
+  function applyPastedSource() {
+    if (!sourceHtml.trim()) return;
+    acceptSource(pastedPage(sourceHtml, url.trim()));
+    setSourceError(null);
+  }
+
+  async function run() {
+    if (!source) return;
+    const all = alternates(source);
+    const list = choosable(source).filter((a) => selected.has(a.hreflang));
+    // The source keeps the alternates added by hand, so the checks know about them.
+    const fullSource: PageFacts = { ...source, alternates: all };
+    setPhase("checking");
+    let done = 0;
+    setStatus(`Checking ${list.length} pages…`);
+    const fetched = await pool(list, 3, async (alt) => {
+      const result = await loadPage(alt.href, alt.hreflang);
+      const page: FetchedPage = { hreflang: alt.hreflang, url: alt.href, facts: result.facts, error: result.error };
+      if (result.facts && checkLinks) {
+        const links = result.facts.links.slice(0, LINKS_PER_PAGE);
+        const statuses = await pool(links, 4, (link) => linkStatus(link));
+        page.linkStatuses = Object.fromEntries(links.map((link, i) => [link, statuses[i]]));
+      }
+      done++;
+      setStatus(`Checked ${done} of ${list.length}: ${displayName(alt.hreflang)}.`);
+      return page;
+    });
+    setPages(fetched);
+    const built = buildReport(fullSource, fetched, options());
+    setSource(fullSource);
+    setReport(built);
+    setPhase("done");
+    const issues = built.locales.reduce((n, l) => n + l.issues.length, built.sourceIssues.length);
+    setStatus(`Done. Found ${issues} issues on ${fetched.length + 1} pages.`);
+    requestAnimationFrame(() => resultsHeading.current?.focus());
+  }
+
+  function pasteLocale(hreflang: string, html: string) {
+    if (!source) return;
+    const next = pages.map((p) => (p.hreflang === hreflang ? { ...p, facts: pastedPage(html, p.url), error: undefined } : p));
+    setPages(next);
+    setReport(buildReport(source, next, options()));
+    setStatus(`Checked the pasted HTML for ${displayName(hreflang)}.`);
+  }
+
+  function reset() {
+    setPhase("idle");
+    setSource(null);
+    setReport(null);
+    setPages([]);
+    setStatus("");
+  }
+
+  const toggle = (hreflang: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(hreflang)) next.delete(hreflang);
+      else next.add(hreflang);
+      return next;
+    });
+
+  const offer = choosable(source);
+  const busy = phase === "finding" || phase === "checking";
+
+  return (
+    <>
+      <form className="panel form" onSubmit={find} aria-describedby={sourceError ? `${ids.url}-error` : undefined}>
+        <div className="field">
+          <label htmlFor={ids.url}>Page to check</label>
+          <p className="field__hint" id={`${ids.url}-hint`}>
+            The page in its main language, for example your US home page. The checker reads its hreflang links to find the other versions.
+          </p>
+          <input
+            id={ids.url}
+            type="url"
+            inputMode="url"
+            required
+            placeholder="https://www.example.com/"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            aria-describedby={`${ids.url}-hint`}
+            aria-invalid={sourceError ? true : undefined}
+          />
+          {sourceError && (
+            <p className="field__error" id={`${ids.url}-error`}>
+              {sourceError}
+            </p>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor={ids.keep}>Words that are never translated (optional)</label>
+          <p className="field__hint" id={`${ids.keep}-hint`}>
+            Brand and product names, separated by commas. Text made only of these words is not reported as untranslated.
+          </p>
+          <input id={ids.keep} type="text" value={keepTerms} onChange={(e) => setKeepTerms(e.target.value)} aria-describedby={`${ids.keep}-hint`} />
+        </div>
+
+        <div className="field field--check">
+          <input id={ids.links} type="checkbox" checked={checkLinks} onChange={(e) => setCheckLinks(e.target.checked)} />
+          <label htmlFor={ids.links}>Also check up to {LINKS_PER_PAGE} links on each page for errors (slower)</label>
+        </div>
+
+        <details className="field disclosure">
+          <summary>Add pages by hand</summary>
+          <label htmlFor={ids.manual}>One page per line: a language code, a space, and the URL</label>
+          <textarea
+            id={ids.manual}
+            rows={4}
+            placeholder={"fr-fr https://www.example.com/fr-fr/\nde-de https://www.example.com/de-de/"}
+            value={manual}
+            onChange={(e) => setManual(e.target.value)}
+          />
+        </details>
+
+        <div className="actions">
+          <button type="submit" className="button button--primary" disabled={busy}>
+            {phase === "finding" ? "Loading…" : "Find language versions"}
+          </button>
+          {phase !== "idle" && (
+            <button type="button" className="button button--secondary" onClick={reset} disabled={busy}>
+              Start over
+            </button>
+          )}
+        </div>
+
+        {sourceBlocked && (
+          <div className="field paste">
+            <label htmlFor={ids.paste}>Paste the page&apos;s HTML</label>
+            <p className="field__hint">
+              Open the page in your browser, choose View Page Source, copy everything, and paste it here.
+            </p>
+            <textarea id={ids.paste} rows={6} value={sourceHtml} onChange={(e) => setSourceHtml(e.target.value)} />
+            <button type="button" className="button button--secondary" onClick={applyPastedSource}>
+              Use pasted HTML
+            </button>
+          </div>
+        )}
+      </form>
+
+      <p className="status" role="status" aria-live="polite">
+        {status}
+      </p>
+
+      {source && phase !== "idle" && (
+        <section className="panel" aria-labelledby="choose-title">
+          <h2 id="choose-title" ref={chooseHeading} tabIndex={-1}>
+            Language versions
+          </h2>
+          <p className="muted">
+            Source: <a href={source.url}>{source.url}</a> ({source.lang ?? "no lang attribute"})
+          </p>
+          {offer.length === 0 ? (
+            <p>
+              The page has no hreflang links to other versions. Add pages by hand above, then find language versions again.
+            </p>
+          ) : (
+            <fieldset className="choices" disabled={busy}>
+              <legend>Choose the versions to compare with the source</legend>
+              <div className="choices__all">
+                <button type="button" className="link-button" onClick={() => setSelected(new Set(offer.map((a) => a.hreflang)))}>
+                  Select all
+                </button>
+                <button type="button" className="link-button" onClick={() => setSelected(new Set())}>
+                  Select none
+                </button>
+              </div>
+              <ul className="choices__list">
+                {offer.map((alt) => {
+                  const id = `alt-${alt.hreflang}`;
+                  return (
+                    <li key={`${alt.hreflang}-${alt.href}`}>
+                      <input id={id} type="checkbox" checked={selected.has(alt.hreflang)} onChange={() => toggle(alt.hreflang)} />
+                      <label htmlFor={id}>
+                        <span className="choices__name">{displayName(alt.hreflang)}</span>{" "}
+                        <code>{alt.hreflang}</code>
+                        <span className="choices__url">{alt.href}</span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+              <button type="button" className="button button--primary" onClick={run} disabled={busy || selected.size === 0}>
+                {phase === "checking" ? "Checking…" : `Check ${selected.size} ${selected.size === 1 ? "page" : "pages"}`}
+              </button>
+            </fieldset>
+          )}
+        </section>
+      )}
+
+      {report && <Results report={report} headingRef={resultsHeading} onPaste={pasteLocale} />}
+    </>
+  );
+}

@@ -1,0 +1,37 @@
+{
+  "name": "localization-checker",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "preview": "next build && wrangler dev",
+    "deploy": "next build && wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p worker/tsconfig.json",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "happy-dom": "^21.0.4",
+    "sass": "^1.109.0",
+    "typescript": "^5",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261216.1": true,
+    "@parcel/watcher": false
+  }
+}

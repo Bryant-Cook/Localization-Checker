@@ -1,0 +1,173 @@
+// src/styles/partials/_results.scss
+@use 'variables' as *;
+
+.results {
+  display: grid;
+  gap: 1.5rem;
+
+  &__head {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  h2:focus {
+    outline: none;
+  }
+
+  h2:focus-visible {
+    outline: 3px solid var(--accent);
+  }
+}
+
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: $radius-panel;
+  background: var(--surface);
+}
+
+.summary {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: 0.7rem 1rem;
+    text-align: left;
+    border-bottom: 1px solid var(--line);
+  }
+
+  thead th {
+    color: var(--muted);
+    font-size: $step--1;
+    font-weight: 650;
+  }
+
+  tbody th {
+    font-weight: 400;
+  }
+
+  tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  code {
+    color: var(--muted);
+  }
+}
+
+.locale {
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  h3 code {
+    color: var(--muted);
+    font-size: 0.7em;
+    font-weight: 400;
+  }
+
+  &__url {
+    font-size: $step--1;
+  }
+}
+
+.clean {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.groups {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.group {
+  border: 1px solid var(--line);
+  border-radius: $radius-small;
+
+  summary {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.7rem 0.9rem;
+    cursor: pointer;
+  }
+
+  &__name {
+    font-weight: 650;
+  }
+
+  &__count {
+    color: var(--muted);
+    font-size: $step--1;
+    white-space: nowrap;
+  }
+}
+
+.issues {
+  display: grid;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.issue {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.35rem 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &__detail {
+    grid-column: 2;
+    padding: 0.4rem 0.6rem;
+    background: var(--bg);
+    border-radius: $radius-small;
+    color: var(--muted);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.badge {
+  align-self: start;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 650;
+  border: 1px solid currentColor;
+
+  &--error {
+    color: var(--error);
+    background: var(--error-soft);
+  }
+
+  &--warning {
+    color: var(--warning);
+    background: var(--warning-soft);
+  }
+
+  &--notice {
+    color: var(--notice);
+    background: var(--notice-soft);
+  }
+}
+
+@media (max-width: $bp-md) {
+  .issue {
+    grid-template-columns: 1fr;
+
+    &__detail {
+      grid-column: 1;
+    }
+  }
+}

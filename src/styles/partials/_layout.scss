@@ -1,0 +1,79 @@
+// src/styles/partials/_layout.scss
+@use 'variables' as *;
+
+.site-header {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+
+  &__inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 4rem;
+  }
+
+  &__name {
+    font-weight: 650;
+  }
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: $step--1;
+  cursor: pointer;
+
+  &[aria-pressed='true'] {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+}
+
+.main {
+  display: grid;
+  gap: 1.75rem;
+  padding-block: clamp(2rem, 6vw, 4rem);
+}
+
+.intro {
+  display: grid;
+  gap: 1rem;
+  max-width: $measure;
+
+  &__lede {
+    color: var(--muted);
+    font-size: $step-0;
+  }
+}
+
+.panel {
+  display: grid;
+  gap: 1.25rem;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: $radius-panel;
+}
+
+.site-footer {
+  padding-block: 2rem 3rem;
+  border-top: 1px solid var(--line);
+  font-size: $step--1;
+}
+
+.status:empty {
+  display: none;
+}
+
+.status {
+  color: var(--muted);
+  font-size: $step--1;
+}

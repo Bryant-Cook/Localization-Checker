@@ -1,0 +1,167 @@
+// worker/index.ts
+// Cloudflare Worker for the Localization Checker. It serves the static Next.js
+// export from ./out and answers two API routes, because browsers cannot read
+// other sites' HTML directly (CORS):
+//   GET /api/page?url=...&lang=fr-FR  -> the page's HTML, final URL, and status
+//   GET /api/status?url=...           -> the HTTP status of a link
+// The Worker only fetches. All checks run in the browser.
+
+interface Env {
+  ASSETS: Fetcher;
+  LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
+}
+
+const MAX_BYTES = 4 * 1024 * 1024; // 4 MB of HTML is far more than any real page
+const TIMEOUT_MS = 20_000;
+const BROWSER_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 LocalizationChecker/1.0";
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+/** Only public http(s) URLs on standard ports. Blocks localhost and private IP ranges. */
+function safeTarget(raw: string | null): URL | null {
+  if (!raw) return null;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  if (url.port && url.port !== "80" && url.port !== "443") return null;
+  if (url.username || url.password) return null;
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return null;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    const [a, b] = host.split(".").map(Number);
+    if (a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224) return null;
+  }
+  if (host.includes(":")) return null; // IPv6 literals: not needed for public sites
+  return url;
+}
+
+/** Same-origin requests from the app only, so the Worker is not an open proxy. */
+function fromApp(request: Request): boolean {
+  if (request.headers.get("X-Requested-With") !== "localization-checker") return false;
+  const origin = request.headers.get("Origin");
+  if (!origin) return true; // same-origin GET requests often omit Origin
+  return new URL(origin).host === new URL(request.url).host;
+}
+
+function looksBlocked(status: number, html: string): boolean {
+  if (status !== 403 && status !== 429 && status !== 503) return false;
+  return /just a moment|cf-chl|challenge-platform|captcha|access denied|attention required|perimeterx|datadome/i.test(html.slice(0, 20000));
+}
+
+async function readCapped(response: Response, charset: string): Promise<{ text: string; truncated: boolean }> {
+  if (!response.body) return { text: "", truncated: false };
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  let truncated = false;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BYTES) {
+      truncated = true;
+      await reader.cancel();
+      break;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+  let offset = 0;
+  for (const c of chunks) {
+    all.set(c, offset);
+    offset += c.byteLength;
+  }
+  let decoder: TextDecoder;
+  try {
+    decoder = new TextDecoder(charset);
+  } catch {
+    decoder = new TextDecoder();
+  }
+  return { text: decoder.decode(all), truncated };
+}
+
+async function getPage(target: URL, lang: string | null): Promise<Response> {
+  let upstream: Response;
+  try {
+    upstream = await fetch(target.href, {
+      redirect: "follow",
+      headers: {
+        "User-Agent": BROWSER_UA,
+        Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": lang ? `${lang},${lang.split("-")[0]};q=0.9` : "en-US,en;q=0.9",
+      },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (err) {
+    const message = err instanceof Error && err.name === "TimeoutError" ? "The page took longer than 20 seconds to respond." : "The page could not be reached.";
+    return json({ error: message }, 502);
+  }
+  const type = upstream.headers.get("Content-Type") ?? "";
+  if (!/html|xml/i.test(type)) {
+    await upstream.body?.cancel();
+    return json({ error: `The URL returned ${type || "an unknown file type"}, not a web page.`, status: upstream.status, url: upstream.url }, 422);
+  }
+  const charset = /charset=([\w-]+)/i.exec(type)?.[1] ?? "utf-8";
+  const { text, truncated } = await readCapped(upstream, charset);
+  return json({
+    requestedUrl: target.href,
+    url: upstream.url || target.href,
+    status: upstream.status,
+    blocked: looksBlocked(upstream.status, text),
+    truncated,
+    html: text,
+  });
+}
+
+async function getStatus(target: URL): Promise<Response> {
+  const attempt = (method: string) =>
+    fetch(target.href, { method, redirect: "follow", headers: { "User-Agent": BROWSER_UA }, signal: AbortSignal.timeout(10_000) });
+  try {
+    let res = await attempt("HEAD");
+    // Many shops refuse HEAD requests from bots, so try a normal GET before trusting the answer.
+    if (res.status === 403 || res.status === 405 || res.status === 501) {
+      res = await attempt("GET");
+      await res.body?.cancel();
+    }
+    return json({ url: target.href, status: res.status });
+  } catch {
+    return json({ url: target.href, status: 0 });
+  }
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+
+    if (request.method !== "GET") return json({ error: "Use GET." }, 405);
+    if (!fromApp(request)) return json({ error: "This API only answers the Localization Checker app." }, 403);
+
+    if (env.LIMITER) {
+      const key = request.headers.get("CF-Connecting-IP") ?? "unknown";
+      const { success } = await env.LIMITER.limit({ key });
+      if (!success) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
+    }
+
+    const target = safeTarget(url.searchParams.get("url"));
+    if (!target) return json({ error: "Enter a public http or https URL." }, 400);
+
+    if (url.pathname === "/api/page") return getPage(target, url.searchParams.get("lang"));
+    if (url.pathname === "/api/status") return getStatus(target);
+    return json({ error: "Not found." }, 404);
+  },
+} satisfies ExportedHandler<Env>;

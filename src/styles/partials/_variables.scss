@@ -1,0 +1,53 @@
+// src/styles/partials/_variables.scss
+// Light and dark values for every color. _base.scss maps them to custom
+// properties, and .dark-theme on <body> switches the set. Severity colors pass
+// WCAG AA on both surfaces, and every severity also has a text label.
+
+// Light
+$light-bg: #f3f5f4;
+$light-surface: #ffffff;
+$light-ink: #14181d;
+$light-muted: #505a64;
+$light-line: #d3d9dd;
+$light-accent: #08703f;
+$light-accent-soft: #dcefe4;
+$light-error: #b3261e;
+$light-error-soft: #fbe9e7;
+$light-warning: #8a5a00;
+$light-warning-soft: #fdf1d8;
+$light-notice: #1f5fa8;
+$light-notice-soft: #e3eefb;
+
+// Dark
+$dark-bg: #0f1317;
+$dark-surface: #171d23;
+$dark-ink: #e7ebee;
+$dark-muted: #a0aab4;
+$dark-line: #2b333b;
+$dark-accent: #43d99a;
+$dark-accent-soft: #15362a;
+$dark-error: #ff8a80;
+$dark-error-soft: #3a1c1b;
+$dark-warning: #f2c14e;
+$dark-warning-soft: #3a2e12;
+$dark-notice: #8ab4f8;
+$dark-notice-soft: #18283f;
+
+// Type
+$font-family: 'Atkinson', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+$font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+$step--1: 0.9rem;
+$step-0: 1.0625rem;
+$step-1: 1.3125rem;
+$step-2: 1.75rem;
+$step-3: clamp(2rem, 1.5rem + 1.8vw, 2.6rem);
+
+// Layout
+$container: 68rem;
+$measure: 40rem;
+$gutter: clamp(1.25rem, 4vw, 2.5rem);
+$radius-panel: 1rem;
+$radius-small: 0.375rem;
+
+// Breakpoints
+$bp-md: 48rem;

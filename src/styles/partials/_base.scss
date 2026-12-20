@@ -1,0 +1,136 @@
+// src/styles/partials/_base.scss
+@use 'variables' as *;
+
+@font-face {
+  font-family: 'Atkinson';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('/fonts/atkinson.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+
+:root {
+  --bg: #{$light-bg};
+  --surface: #{$light-surface};
+  --ink: #{$light-ink};
+  --muted: #{$light-muted};
+  --line: #{$light-line};
+  --accent: #{$light-accent};
+  --accent-soft: #{$light-accent-soft};
+  --error: #{$light-error};
+  --error-soft: #{$light-error-soft};
+  --warning: #{$light-warning};
+  --warning-soft: #{$light-warning-soft};
+  --notice: #{$light-notice};
+  --notice-soft: #{$light-notice-soft};
+  color-scheme: light;
+}
+
+.dark-theme {
+  --bg: #{$dark-bg};
+  --surface: #{$dark-surface};
+  --ink: #{$dark-ink};
+  --muted: #{$dark-muted};
+  --line: #{$dark-line};
+  --accent: #{$dark-accent};
+  --accent-soft: #{$dark-accent-soft};
+  --error: #{$dark-error};
+  --error-soft: #{$dark-error-soft};
+  --warning: #{$dark-warning};
+  --warning-soft: #{$dark-warning-soft};
+  --notice: #{$dark-notice};
+  --notice-soft: #{$dark-notice-soft};
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: $font-family;
+  font-size: $step-0;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: $step-3;
+}
+
+h2 {
+  font-size: $step-2;
+}
+
+h3 {
+  font-size: $step-1;
+}
+
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+a {
+  color: var(--accent);
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+
+  &:hover {
+    text-decoration-thickness: 0.14em;
+  }
+}
+
+code {
+  font-family: $font-mono;
+  font-size: 0.9em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
