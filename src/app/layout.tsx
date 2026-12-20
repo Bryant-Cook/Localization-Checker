@@ -1,6 +1,7 @@
 // src/app/layout.tsx
 import type { Metadata, Viewport } from "next";
 import Backdrop from "@/components/Backdrop";
+import SiteNav from "@/components/SiteNav";
 import ThemeToggle from "@/components/ThemeToggle";
 import "@/styles/main.scss";
 
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               </svg>
               Localization Checker
             </p>
+            <SiteNav current="locale" />
             <ThemeToggle />
           </div>
         </header>
