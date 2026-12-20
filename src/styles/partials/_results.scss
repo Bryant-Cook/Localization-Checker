@@ -120,6 +120,7 @@
   &__pick {
     display: flex;
     flex-wrap: wrap;
+    align-content: center; // centers the line, or both lines when the tag wraps
     align-items: baseline;
     gap: 0 0.5rem;
     width: 100%;
@@ -141,10 +142,20 @@
     &[aria-pressed='true'] .grid__name {
       color: var(--accent);
     }
+
+    // On phones every tag goes on its own line, so all rows match.
+    @media (max-width: $bp-md) {
+      flex-direction: column;
+      flex-wrap: nowrap;
+      justify-content: center;
+      align-items: flex-start;
+      min-width: 0;
+    }
   }
 
   &__name {
     font-weight: 600;
+    white-space: nowrap;
   }
 
   &__tag {
