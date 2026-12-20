@@ -58,6 +58,10 @@ const C = {
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // No Roboto: a machine with only an italic Roboto installed shows the whole email in italics.
 const font = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
+// Gmail turns anything that looks like a web address into a link in its own blue.
+// Real links in the email's own colors keep that from happening.
+const linkify = (text: string, color: string) =>
+  esc(text).replace(/https?:\/\/[^\s<>"')]+/g, (u) => `<a href="${u}" style="color:${color};text-decoration:underline">${u}</a>`);
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 const whereName = (where: string) => (where === "source" ? "Source page" : `${displayName(where)} (${where})`);
 const SEVERITY_ORDER: Record<string, number> = { error: 0, warning: 1, notice: 2 };
@@ -139,7 +143,7 @@ function sectionHtml(s: EmailSection): string {
     return `${shown.join(", ")}${wheres.length > 4 ? ` and ${n(wheres.length - 4, "more page", "more pages")}` : ""}`;
   };
   const item = ({ issue, message, wheres }: IssueGroup) =>
-    `<li style="margin-bottom:10px"><span style="color:${issue.severity === "error" ? C.error : issue.severity === "warning" ? C.warning : C.notice};font-weight:600">${issue.severity === "error" ? "Error" : issue.severity === "warning" ? "Warning" : "Notice"}.</span> ${esc(CHECK_LABELS[issue.check])}: ${esc(message)}${issue.detail ? `<br><span style="color:${C.muted};font-family:Menlo,Consolas,monospace;font-size:12px;word-break:break-all">${esc(issue.detail.split("\n")[0].slice(0, 160))}</span>` : ""}<br><span style="color:${C.muted};font-size:13px">On ${pages(wheres)}</span></li>`;
+    `<li style="margin-bottom:10px"><span style="color:${issue.severity === "error" ? C.error : issue.severity === "warning" ? C.warning : C.notice};font-weight:600">${issue.severity === "error" ? "Error" : issue.severity === "warning" ? "Warning" : "Notice"}.</span> ${esc(CHECK_LABELS[issue.check])}: ${linkify(message, C.accent)}${issue.detail ? `<br><span style="color:${C.muted};font-family:Menlo,Consolas,monospace;font-size:12px;word-break:break-all">${linkify(issue.detail.split("\n")[0].slice(0, 160), C.muted)}</span>` : ""}<br><span style="color:${C.muted};font-size:13px">On ${pages(wheres)}</span></li>`;
   const list = (title: string, items: IssueGroup[]) =>
     items.length
       ? `<p style="margin:20px 0 8px;${font};font-size:15px;font-weight:600;color:${C.text}">${title}</p>
@@ -148,7 +152,7 @@ function sectionHtml(s: EmailSection): string {
   const newList = `${list("New since the last report", fresh)}${list(s.firstRun ? "Problems found" : "Still open", still)}${more > 0 ? `<p style="${font};font-size:13px;color:${C.muted}">${n(more, "more problem is", "more problems are")} in the full report.</p>` : ""}`;
   const open = `${APP_URL}?url=${encodeURIComponent(r.source.url)}`;
   return `<tr><td style="padding:24px;background:${C.surface};border:1px solid ${C.line};border-radius:8px">
-<p style="margin:0;${font};font-size:18px;font-weight:600;color:${C.text};word-break:break-all">${esc(r.source.url)}</p>
+<p style="margin:0;${font};font-size:18px;font-weight:600;word-break:break-all"><a href="${esc(open)}" style="color:${C.accent};text-decoration:underline">${esc(r.source.url)}</a></p>
 <p style="margin:6px 0 16px;${font};font-size:14px;color:${C.muted}">${n(r.locales.length + 1, "page", "pages")}: ${n(total.error, "error", "errors")}, ${n(total.warning, "warning", "warnings")}, ${n(total.notice, "notice", "notices")}. ${esc(change)}</p>
 <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse">
 <tr><th style="${head}">Language</th><th style="${head}">Errors</th><th style="${head}">Warnings</th><th style="${head}">Notices</th>${withLh ? `<th style="${head}">Speed / access</th>` : ""}</tr>
