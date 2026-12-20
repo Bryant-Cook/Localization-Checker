@@ -72,3 +72,44 @@ export async function pool<T, R>(items: T[], limit: number, task: (item: T, inde
   await Promise.all(workers);
   return results;
 }
+
+export interface Schedule {
+  id: string;
+  url: string;
+  keepTerms: string[];
+  checkLinks: boolean;
+  lighthouse: boolean;
+  frequency: "daily" | "weekly";
+  createdAt: string;
+}
+
+/** The saved email schedules, or null when this browser has not opened the private link. */
+export async function listSchedules(): Promise<Schedule[] | null> {
+  try {
+    const res = await fetch("/api/schedules", { headers: HEADERS });
+    if (!res.ok) return null;
+    return ((await res.json()) as { schedules: Schedule[] }).schedules;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveSchedule(body: Omit<Schedule, "id" | "createdAt">): Promise<{ error?: string }> {
+  try {
+    const res = await fetch("/api/schedules", { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (res.status === 403) return { error: "Only the owner can save email reports. Open your private link first." };
+    const json = (await res.json()) as { error?: string };
+    return json.error ? { error: json.error } : {};
+  } catch {
+    return { error: "The checker's server did not answer. Try again." };
+  }
+}
+
+export async function deleteSchedule(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`/api/schedules?${new URLSearchParams({ id })}`, { method: "DELETE", headers: HEADERS });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

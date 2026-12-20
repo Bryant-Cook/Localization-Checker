@@ -43,6 +43,7 @@
 
 input[type='url'],
 input[type='text'],
+select,
 textarea {
   width: 100%;
   padding: 0.65rem 0.8rem;
@@ -222,5 +223,53 @@ input[type='checkbox'] {
 
   > .button {
     justify-self: start;
+  }
+}
+
+.schedule {
+  display: grid;
+  gap: 0.4rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: $radius;
+  background: var(--surface);
+
+  label {
+    font-weight: 600;
+  }
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+
+    select {
+      width: auto;
+      min-height: 2.75rem;
+    }
+  }
+}
+
+.schedules {
+  &__list {
+    display: grid;
+    list-style: none;
+    border-top: 1px solid var(--line);
+
+    li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.85rem 0;
+      border-bottom: 1px solid var(--line);
+    }
+  }
+
+  &__url {
+    font-family: $font-mono;
+    font-size: $step--1;
+    overflow-wrap: anywhere;
   }
 }

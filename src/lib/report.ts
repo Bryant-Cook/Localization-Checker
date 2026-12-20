@@ -2,9 +2,9 @@
 // Builds a report from fetched pages, and exports it as CSV or Markdown
 // (for pasting into a ticket).
 
-import { brokenLinkIssues, checkLocale, checkSource } from "./checks";
+import { brokenLinkIssues, checkLocale, checkSource, lighthouseIssues } from "./checks";
 import { displayName } from "./locales";
-import type { CheckId, Issue, LocaleReport, PageFacts, Report, Severity } from "./types";
+import type { CheckId, Issue, LighthouseResult, LocaleReport, PageFacts, Report, Severity } from "./types";
 import type { CheckOptions } from "./checks";
 
 export const CHECK_LABELS: Record<CheckId, string> = {
@@ -26,6 +26,13 @@ export const CHECK_LABELS: Record<CheckId, string> = {
   "number-format": "Number format",
   "cross-locale-link": "Links to another locale",
   "broken-link": "Broken links",
+  "a11y-names": "Missing names and labels",
+  "a11y-headings": "Headings",
+  "a11y-ids": "Duplicate ids",
+  "a11y-zoom": "Zoom blocked",
+  "image-size": "Images without a size",
+  "lighthouse-performance": "Lighthouse performance",
+  "lighthouse-accessibility": "Lighthouse accessibility",
 };
 
 /** The report grid's columns. Each one groups related checks. */
@@ -38,6 +45,8 @@ export const COLUMNS: { id: string; label: string; checks: CheckId[] }[] = [
   { id: "alt", label: "Alt text", checks: ["alt-missing", "alt-untranslated"] },
   { id: "prices", label: "Prices", checks: ["currency", "number-format"] },
   { id: "links", label: "Wrong-country links", checks: ["cross-locale-link"] },
+  { id: "a11y", label: "Accessibility", checks: ["a11y-names", "a11y-headings", "a11y-ids", "a11y-zoom", "lighthouse-accessibility"] },
+  { id: "perf", label: "Performance", checks: ["image-size", "lighthouse-performance"] },
 ];
 
 /** The worst severity in a list, or null when the list is empty. */
@@ -71,9 +80,10 @@ export interface FetchedPage {
   facts: PageFacts | null;
   error?: string;
   linkStatuses?: Record<string, number>;
+  lighthouse?: LighthouseResult;
 }
 
-export function buildReport(source: PageFacts, pages: FetchedPage[], options: CheckOptions): Report {
+export function buildReport(source: PageFacts, pages: FetchedPage[], options: CheckOptions, sourceLighthouse?: LighthouseResult): Report {
   const locales: LocaleReport[] = pages.map((page) => {
     if (!page.facts) {
       return {
@@ -85,9 +95,16 @@ export function buildReport(source: PageFacts, pages: FetchedPage[], options: Ch
     }
     const issues = checkLocale(source, page.facts, page.hreflang, source.alternates, options);
     if (page.linkStatuses) issues.push(...brokenLinkIssues(page.linkStatuses));
-    return { hreflang: page.hreflang, url: page.url, facts: page.facts, issues: sortIssues(issues) };
+    issues.push(...lighthouseIssues(page.lighthouse));
+    return { hreflang: page.hreflang, url: page.url, facts: page.facts, issues: sortIssues(issues), lighthouse: page.lighthouse };
   });
-  return { source, sourceIssues: sortIssues(checkSource(source)), locales, checkedAt: new Date().toISOString() };
+  return {
+    source,
+    sourceIssues: sortIssues([...checkSource(source), ...lighthouseIssues(sourceLighthouse)]),
+    sourceLighthouse,
+    locales,
+    checkedAt: new Date().toISOString(),
+  };
 }
 
 function csvCell(value: string): string {

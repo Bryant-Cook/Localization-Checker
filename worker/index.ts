@@ -159,6 +159,7 @@ interface Schedule {
   url: string;
   keepTerms: string[];
   checkLinks: boolean;
+  lighthouse: boolean;
   frequency: "daily" | "weekly";
   createdAt: string;
 }
@@ -206,6 +207,7 @@ async function schedules(request: Request, env: Env, url: URL): Promise<Response
       url: target.href,
       keepTerms: (Array.isArray(body.keepTerms) ? body.keepTerms : []).map(String).map((t) => t.slice(0, 80)).slice(0, 50),
       checkLinks: body.checkLinks === true,
+      lighthouse: body.lighthouse === true,
       frequency: body.frequency === "weekly" ? "weekly" : "daily",
       createdAt: new Date().toISOString(),
     };

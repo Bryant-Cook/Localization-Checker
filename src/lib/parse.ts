@@ -2,7 +2,7 @@
 // Turns raw HTML into PageFacts. Uses DOMParser, which exists in browsers and in
 // the test environment (happy-dom). Parsed documents never run their scripts.
 
-import type { Alternate, ImageFact, PageFacts, PriceFact, TextBlock } from "./types";
+import type { A11yFacts, Alternate, ImageFact, PageFacts, PriceFact, TextBlock } from "./types";
 
 const SKIP = "script,style,noscript,template,svg,iframe,canvas,code,pre,[hidden]";
 const BLOCK = "h1,h2,h3,h4,h5,h6,p,li,button,a,label,th,td,dt,dd,figcaption,summary,legend,blockquote,caption,option";
@@ -111,6 +111,97 @@ function prices(doc: Document): { prices: PriceFact[]; currencies: string[] } {
   return { prices: found, currencies: [...currencies] };
 }
 
+const MAX_A11Y = 25;
+const HIDDEN = '[hidden],[aria-hidden="true"],[inert],template,noscript,[style*="display:none" i],[style*="display: none" i]';
+
+function snippet(el: Element): string {
+  const html = el.outerHTML.replace(/\s+/g, " ");
+  return html.length > 140 ? `${html.slice(0, 137)}...` : html;
+}
+
+/** A rough accessible name, from the HTML alone. Empty means a screen reader has nothing to read. */
+function accessibleName(el: Element, doc: Document): string {
+  const label = el.getAttribute("aria-label");
+  if (label?.trim()) return label.trim();
+  const ids = el.getAttribute("aria-labelledby");
+  if (ids) {
+    const text = ids.split(/\s+/).map((id) => doc.getElementById(id)?.textContent ?? "").join(" ");
+    if (text.trim()) return collapse(text);
+  }
+  const text = collapse(el.textContent ?? "");
+  if (text) return text;
+  for (const img of Array.from(el.querySelectorAll("img[alt], [role='img'][aria-label]"))) {
+    const alt = img.getAttribute("alt") ?? img.getAttribute("aria-label");
+    if (alt?.trim()) return alt.trim();
+  }
+  const svgTitle = el.querySelector("svg title")?.textContent;
+  if (svgTitle?.trim()) return svgTitle.trim();
+  const value = el.tagName === "INPUT" ? el.getAttribute("value") : null;
+  if (value?.trim()) return value.trim();
+  return el.getAttribute("title")?.trim() ?? "";
+}
+
+function a11yFacts(doc: Document): A11yFacts {
+  const visible = (el: Element) => !el.closest(HIDDEN);
+  const unnamed = (selector: string) =>
+    Array.from(doc.querySelectorAll(selector))
+      .filter((el) => visible(el) && !accessibleName(el, doc))
+      .slice(0, MAX_A11Y)
+      .map(snippet);
+
+  const unlabeledFields: string[] = [];
+  const fields = doc.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea");
+  for (const field of Array.from(fields)) {
+    if (!visible(field) || unlabeledFields.length >= MAX_A11Y) continue;
+    const id = field.getAttribute("id");
+    const labelled =
+      field.closest("label") ||
+      (id && doc.querySelector(`label[for="${id.replace(/["\\]/g, "\\$&")}"]`)?.textContent?.trim()) ||
+      field.getAttribute("aria-label")?.trim() ||
+      field.getAttribute("aria-labelledby") ||
+      field.getAttribute("title")?.trim() ||
+      field.getAttribute("placeholder")?.trim();
+    if (!labelled) unlabeledFields.push(snippet(field));
+  }
+
+  const headingSkips: string[] = [];
+  let previous = 0;
+  let h1Count = 0;
+  for (const h of Array.from(doc.querySelectorAll("h1,h2,h3,h4,h5,h6"))) {
+    if (!visible(h)) continue;
+    const level = Number(h.tagName[1]);
+    if (level === 1) h1Count++;
+    if (previous && level > previous + 1 && headingSkips.length < MAX_A11Y) {
+      headingSkips.push(`h${previous} then h${level}: ${collapse(h.textContent ?? "").slice(0, 80)}`);
+    }
+    previous = level;
+  }
+
+  const counts = new Map<string, number>();
+  for (const el of Array.from(doc.querySelectorAll("[id]"))) counts.set(el.id, (counts.get(el.id) ?? 0) + 1);
+  const referenced = new Set<string>();
+  for (const el of Array.from(doc.querySelectorAll("label[for], [aria-labelledby], [aria-describedby], [aria-controls]"))) {
+    for (const attr of ["for", "aria-labelledby", "aria-describedby", "aria-controls"]) {
+      for (const id of (el.getAttribute(attr) ?? "").split(/\s+/)) if (id) referenced.add(id);
+    }
+  }
+  const duplicateIds = [...counts].filter(([id, n]) => n > 1 && referenced.has(id)).map(([id]) => id).slice(0, MAX_A11Y);
+
+  const viewport = doc.querySelector('meta[name="viewport" i]')?.getAttribute("content")?.toLowerCase() ?? "";
+  const maxScale = Number(viewport.match(/maximum-scale\s*=\s*([\d.]+)/)?.[1] ?? "5");
+  const zoomDisabled = /user-scalable\s*=\s*(no|0)\b/.test(viewport) || maxScale < 2;
+
+  return {
+    unnamedLinks: unnamed("a[href]"),
+    unnamedButtons: unnamed("button, [role='button'], input[type=submit], input[type=button]"),
+    unlabeledFields,
+    headingSkips,
+    h1Count,
+    duplicateIds,
+    zoomDisabled,
+  };
+}
+
 /** Read the facts the checks need from one page. */
 export function parsePage(html: string, finalUrl: string, requestedUrl: string, status: number): PageFacts {
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -128,7 +219,11 @@ export function parsePage(html: string, finalUrl: string, requestedUrl: string, 
   for (const img of Array.from(doc.querySelectorAll("img"))) {
     if (img.closest(SKIP)) continue;
     const src = absolute(img.getAttribute("src") ?? img.getAttribute("data-src"), base) ?? "";
-    images.push({ src, alt: img.hasAttribute("alt") ? collapse(img.getAttribute("alt") ?? "") : null });
+    images.push({
+      src,
+      alt: img.hasAttribute("alt") ? collapse(img.getAttribute("alt") ?? "") : null,
+      sized: img.hasAttribute("width") && img.hasAttribute("height"),
+    });
   }
 
   const links = new Set<string>();
@@ -155,5 +250,6 @@ export function parsePage(html: string, finalUrl: string, requestedUrl: string, 
     links: [...links],
     prices: priceList,
     priceCurrencies: currencies,
+    a11y: a11yFacts(doc),
   };
 }

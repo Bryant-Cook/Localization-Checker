@@ -4,15 +4,17 @@
 // you select. Each cell shows a count, and the details always name the
 // severity in words, so color is never the only signal.
 
-import { useId, useState, type RefObject } from "react";
+import { useEffect, useId, useState, type RefObject } from "react";
+import { listSchedules } from "@/lib/api";
 import { displayName } from "@/lib/locales";
 import { COLUMNS, countBySeverity, sortIssues, toCsv, toMarkdown, worstSeverity } from "@/lib/report";
-import type { Issue, LocaleReport, Report, Severity } from "@/lib/types";
+import type { Issue, LighthouseResult, LocaleReport, Report, Severity } from "@/lib/types";
 
 interface Props {
   report: Report;
   headingRef: RefObject<HTMLHeadingElement | null>;
   onPaste: (hreflang: string, html: string) => void;
+  onSchedule: (frequency: "daily" | "weekly") => Promise<string>;
 }
 
 const SEVERITY_LABEL: Record<Severity, string> = { error: "Error", warning: "Warning", notice: "Notice" };
@@ -27,6 +29,7 @@ interface Row {
   url: string;
   issues: Issue[];
   locale: LocaleReport | null;
+  lighthouse?: LighthouseResult;
 }
 
 function download(name: string, type: string, text: string) {
@@ -80,6 +83,46 @@ function IssueRow({ issue }: { issue: Issue }) {
   );
 }
 
+/** Saves this check as a daily or weekly email. Shown only to the owner. */
+function ScheduleForm({ onSchedule }: { onSchedule: Props["onSchedule"] }) {
+  const id = useId();
+  const [frequency, setFrequency] = useState<"daily" | "weekly">("daily");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  return (
+    <div className="schedule">
+      <label htmlFor={id}>Email me this report</label>
+      <div className="schedule__row">
+        <select id={id} value={frequency} onChange={(e) => setFrequency(e.target.value as "daily" | "weekly")}>
+          <option value="daily">Every morning</option>
+          <option value="weekly">Every Monday morning</option>
+        </select>
+        <button
+          type="button"
+          className="button button--secondary"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setMessage(await onSchedule(frequency));
+            setBusy(false);
+          }}
+        >
+          {busy ? "Saving…" : "Save email report"}
+        </button>
+      </div>
+      <p className="status" role="status" aria-live="polite">
+        {message}
+      </p>
+    </div>
+  );
+}
+
+function scoreText(lh: LighthouseResult | undefined): string | null {
+  if (!lh) return null;
+  if (lh.error) return "Lighthouse could not test this page.";
+  return `Lighthouse: speed ${lh.performance ?? "?"}, accessibility ${lh.accessibility ?? "?"}`;
+}
+
 function PasteForm({ locale, onPaste }: { locale: LocaleReport; onPaste: Props["onPaste"] }) {
   const id = useId();
   const [html, setHtml] = useState("");
@@ -95,11 +138,20 @@ function PasteForm({ locale, onPaste }: { locale: LocaleReport; onPaste: Props["
   );
 }
 
-export default function Results({ report, headingRef, onPaste }: Props) {
+export default function Results({ report, headingRef, onPaste, onSchedule }: Props) {
   const rows: Row[] = [
-    { key: SOURCE, name: "Source page", tag: report.source.lang ?? "", url: report.source.url, issues: report.sourceIssues, locale: null },
-    ...report.locales.map((l) => ({ key: l.hreflang, name: displayName(l.hreflang), tag: l.hreflang, url: l.url, issues: l.issues, locale: l })),
+    { key: SOURCE, name: "Source page", tag: report.source.lang ?? "", url: report.source.url, issues: report.sourceIssues, locale: null, lighthouse: report.sourceLighthouse },
+    ...report.locales.map((l) => ({ key: l.hreflang, name: displayName(l.hreflang), tag: l.hreflang, url: l.url, issues: l.issues, locale: l, lighthouse: l.lighthouse })),
   ];
+  // Only the owner (who opened the private link) can save email reports.
+  const [owner, setOwner] = useState(false);
+  useEffect(() => {
+    let live = true;
+    listSchedules().then((list) => live && setOwner(list !== null));
+    return () => {
+      live = false;
+    };
+  }, []);
   // Open on the language with the most errors, then the most issues. Skip x-default.
   const ranked = rows
     .filter((r) => r.locale && r.tag !== "x-default" && r.issues.length)
@@ -152,6 +204,8 @@ export default function Results({ report, headingRef, onPaste }: Props) {
           </button>
         </div>
       </div>
+
+      {owner && <ScheduleForm onSchedule={onSchedule} />}
 
       <ul className="legend" aria-label="What the colors mean">
         <li>
@@ -232,7 +286,15 @@ export default function Results({ report, headingRef, onPaste }: Props) {
             </p>
           </div>
           <div className="actions">
-            <p className="muted">{summarize(selected.issues)}</p>
+            <p className="muted">
+              {summarize(selected.issues)}
+              {scoreText(selected.lighthouse) && (
+                <>
+                  <br />
+                  {scoreText(selected.lighthouse)}
+                </>
+              )}
+            </p>
             {selected.locale && (
               <button type="button" className="button button--small" onClick={() => copy(selected.locale!)}>
                 Copy for a ticket

@@ -1,0 +1,61 @@
+"use client";
+// src/components/Schedules.tsx
+// The saved email reports. Shows only in a browser that opened the private
+// link, because the Worker refuses the list to everyone else.
+
+import { useEffect, useState } from "react";
+import { deleteSchedule, listSchedules, type Schedule } from "@/lib/api";
+
+export default function Schedules({ version }: { version: number }) {
+  const [items, setItems] = useState<Schedule[] | null>(null);
+  const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    listSchedules().then((list) => live && setItems(list));
+    return () => {
+      live = false;
+    };
+  }, [version]);
+
+  if (!items) return null;
+
+  async function remove(item: Schedule) {
+    if (await deleteSchedule(item.id)) {
+      setItems((list) => (list ?? []).filter((s) => s.id !== item.id));
+      setStatus(`Stopped the email report for ${item.url}.`);
+    } else {
+      setStatus("The report could not be removed. Try again.");
+    }
+  }
+
+  return (
+    <section className="block schedules" aria-labelledby="schedules-title">
+      <h2 id="schedules-title">Email reports</h2>
+      {items.length === 0 ? (
+        <p className="muted">No email reports yet. Run a check, then choose &ldquo;Email me this report&rdquo; under the results.</p>
+      ) : (
+        <ul className="schedules__list">
+          {items.map((item) => (
+            <li key={item.id}>
+              <div>
+                <p className="schedules__url">{item.url}</p>
+                <p className="muted">
+                  {item.frequency === "daily" ? "Every morning" : "Every Monday morning"}
+                  {item.lighthouse ? ", with Lighthouse" : ""}
+                  {item.checkLinks ? ", with link checks" : ""}
+                </p>
+              </div>
+              <button type="button" className="button button--small" onClick={() => remove(item)}>
+                Stop<span className="visually-hidden"> the email report for {item.url}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="status" role="status" aria-live="polite">
+        {status}
+      </p>
+    </section>
+  );
+}

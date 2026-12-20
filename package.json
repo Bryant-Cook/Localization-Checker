@@ -9,7 +9,8 @@
     "deploy": "next build && wrangler deploy",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p worker/tsconfig.json",
-    "lint": "eslint"
+    "lint": "eslint",
+    "schedules": "tsx scripts/run-schedules.ts"
   },
   "dependencies": {
     "next": "16.5.3",
@@ -25,6 +26,7 @@
     "eslint-config-next": "16.5.3",
     "happy-dom": "^21.0.4",
     "sass": "^1.109.0",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^5.1.2",
     "wrangler": "^4.176.0"

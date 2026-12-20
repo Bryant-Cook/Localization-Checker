@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The Morning Readout run. Install: cp to ~/Library/LaunchAgents/, then
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.morningreadout.schedules.plist
+     If the Mac is asleep at 6:30, launchd runs it when the Mac wakes. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.morningreadout.schedules</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/npx</string>
+    <string>tsx</string>
+    <string>scripts/run-schedules.ts</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/bryantcook/Documents/GitHub/localization-checker</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>6</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>/Users/bryantcook/Library/Logs/morning-readout.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/bryantcook/Library/Logs/morning-readout.log</string>
+</dict>
+</plist>

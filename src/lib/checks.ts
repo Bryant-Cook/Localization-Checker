@@ -5,7 +5,7 @@
 import { canGuess, guessLanguage, latinShare, words } from "./detect";
 import { canonicalTag, currencyMarks, decimalSeparator, displayName, expectedCurrency, parseTag, sameLanguage } from "./locales";
 import { siteHost } from "./parse";
-import type { Alternate, Issue, PageFacts } from "./types";
+import type { Alternate, Issue, LighthouseAudit, LighthouseResult, PageFacts } from "./types";
 
 export interface CheckOptions {
   /** Words that stay the same in every language, such as brand and product names. */
@@ -60,8 +60,64 @@ export function checkSource(source: PageFacts): Issue[] {
       issues.push({ check: "hreflang-set", severity: "error", message: "A hreflang value is not a valid language code.", detail: alt.hreflang });
     }
   }
-  issues.push(...altMissing(source));
+  issues.push(...altMissing(source), ...pageQuality(source));
   return issues;
+}
+
+const list = (items: string[]) => items.slice(0, 5).join("\n");
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Accessibility and performance problems that show in the HTML alone. Runs on every page. */
+export function pageQuality(page: PageFacts): Issue[] {
+  const a = page.a11y;
+  const issues: Issue[] = [];
+  if (a.zoomDisabled) {
+    issues.push({ check: "a11y-zoom", severity: "error", message: "The viewport tag blocks pinch zoom, so people with low vision cannot enlarge the page.", detail: "user-scalable=no or maximum-scale below 2", expected: "No zoom limit in the viewport meta tag" });
+  }
+  if (a.unnamedLinks.length) {
+    issues.push({ check: "a11y-names", severity: "error", message: `${plural(a.unnamedLinks.length, "link has", "links have")} no text or label, so screen readers announce only "link".`, detail: list(a.unnamedLinks), expected: "Visible text, alt text on an image inside, or aria-label" });
+  }
+  if (a.unnamedButtons.length) {
+    issues.push({ check: "a11y-names", severity: "error", message: `${plural(a.unnamedButtons.length, "button has", "buttons have")} no text or label.`, detail: list(a.unnamedButtons), expected: "Visible text or aria-label" });
+  }
+  if (a.unlabeledFields.length) {
+    issues.push({ check: "a11y-names", severity: "error", message: `${plural(a.unlabeledFields.length, "form field has", "form fields have")} no label.`, detail: list(a.unlabeledFields), expected: "A <label> or aria-label" });
+  }
+  if (a.h1Count === 0) {
+    issues.push({ check: "a11y-headings", severity: "warning", message: "The page has no h1 heading." });
+  }
+  if (a.headingSkips.length) {
+    issues.push({ check: "a11y-headings", severity: "notice", message: `Heading levels skip ${plural(a.headingSkips.length, "time", "times")}, which makes the outline harder to follow.`, detail: list(a.headingSkips) });
+  }
+  if (a.duplicateIds.length) {
+    issues.push({ check: "a11y-ids", severity: "warning", message: "Labels or ARIA attributes point to ids that appear more than once, so they can name the wrong element.", detail: list(a.duplicateIds) });
+  }
+  const unsized = page.images.filter((img) => !img.sized && img.src && !img.src.startsWith("data:"));
+  if (unsized.length) {
+    issues.push({ check: "image-size", severity: "notice", message: `${plural(unsized.length, "image has", "images have")} no width and height, so the page can jump while it loads.`, detail: list(unsized.map((i) => i.src)), expected: "width and height attributes on each image" });
+  }
+  return issues;
+}
+
+function auditIssue(check: "lighthouse-performance" | "lighthouse-accessibility", audit: LighthouseAudit): Issue {
+  const failed = audit.score < 0.5;
+  const severity = check === "lighthouse-accessibility" ? "error" : audit.group === "metrics" ? (failed ? "error" : "warning") : failed ? "warning" : "notice";
+  return {
+    check,
+    severity,
+    message: audit.displayValue ? `${audit.title}: ${audit.displayValue}` : audit.title,
+    detail: audit.items.length ? audit.items.join("\n") : undefined,
+  };
+}
+
+/** Lighthouse findings as issues: failed accessibility audits, slow metrics, and savings. */
+export function lighthouseIssues(result: LighthouseResult | undefined): Issue[] {
+  if (!result) return [];
+  if (result.error) return [{ check: "lighthouse-performance", severity: "notice", message: `Lighthouse could not test this page: ${result.error}` }];
+  return [
+    ...result.failing.accessibility.map((a) => auditIssue("lighthouse-accessibility", a)),
+    ...result.failing.performance.map((a) => auditIssue("lighthouse-performance", a)),
+  ];
 }
 
 function altMissing(page: PageFacts): Issue[] {
@@ -234,7 +290,7 @@ export function checkLocale(
       issues.push({ check: "alt-untranslated", severity: "warning", message: "This image alt text is the same as on the source page.", detail: alt, expected: inLanguage });
     }
   }
-  issues.push(...altMissing(target));
+  issues.push(...altMissing(target), ...pageQuality(target));
 
   // Currency and number format.
   const currency = expectedCurrency(hreflang);

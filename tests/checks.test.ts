@@ -1,6 +1,7 @@
 // tests/checks.test.ts
 import { describe, expect, it } from "vitest";
-import { checkLocale, checkSource, isSystemPath, localeToken, sameUrl } from "@/lib/checks";
+import { checkLocale, checkSource, isSystemPath, lighthouseIssues, localeToken, pageQuality, sameUrl } from "@/lib/checks";
+import { readLighthouse } from "@/lib/lighthouse";
 import { guessLanguage } from "@/lib/detect";
 import { decimalSeparator, expectedCurrency, parseTag } from "@/lib/locales";
 import { parsePage } from "@/lib/parse";
@@ -115,7 +116,7 @@ describe("locale helpers", () => {
 
 describe("checkSource", () => {
   it("passes a source with x-default and a self link, and flags the image with no alt", () => {
-    expect(checksFor(checkSource(source))).toEqual(["alt-missing"]);
+    expect(checksFor(checkSource(source))).toEqual(["alt-missing", "image-size"]);
   });
 });
 
@@ -208,5 +209,52 @@ describe("false alarms", () => {
     const moved = { ...german, requestedUrl: "https://shop.example/", url: "https://shop.example/fr-fr/" };
     const redirect = checkLocale(source, moved, "x-default", source.alternates, options).find((i) => i.check === "redirect");
     expect(redirect?.severity).toBe("notice");
+  });
+});
+
+describe("accessibility and performance", () => {
+  const page = (body: string, head = "") =>
+    parsePage(`<html lang="en"><head>${head}</head><body>${body}</body></html>`, "https://shop.example/", "https://shop.example/", 200);
+
+  it("flags links, buttons, and fields with no name, but not named ones", () => {
+    const facts = page(
+      `<h1>Shop</h1><a href="/cart"><svg></svg></a><a href="/home">Home</a><a href="/x" aria-label="Close"></a>
+       <button></button><button><img src="/i.png" alt="Search"></button>
+       <input type="email"><label>Name <input type="text"></label><input type="search" placeholder="Search">`,
+    );
+    expect(facts.a11y.unnamedLinks).toHaveLength(1);
+    expect(facts.a11y.unnamedButtons).toHaveLength(1);
+    expect(facts.a11y.unlabeledFields).toHaveLength(1);
+    expect(pageQuality(facts).filter((i) => i.check === "a11y-names")).toHaveLength(3);
+  });
+
+  it("flags blocked zoom, a missing h1, and skipped heading levels", () => {
+    const facts = page(`<h2>One</h2><h4>Two</h4>`, `<meta name="viewport" content="width=device-width, maximum-scale=1">`);
+    const checks = pageQuality(facts).map((i) => i.check);
+    expect(checks).toContain("a11y-zoom");
+    expect(checks.filter((c) => c === "a11y-headings")).toHaveLength(2);
+  });
+
+  it("reads failing Lighthouse audits and skips passing ones", () => {
+    const result = readLighthouse({
+      lighthouseResult: {
+        categories: {
+          performance: { score: 0.51, auditRefs: [{ id: "largest-contentful-paint", group: "metrics" }, { id: "image-delivery-insight", group: "insights" }, { id: "speed-index", group: "metrics" }] },
+          accessibility: { score: 0.96, auditRefs: [{ id: "aria-dialog-name" }] },
+        },
+        audits: {
+          "largest-contentful-paint": { id: "largest-contentful-paint", title: "Largest Contentful Paint", score: 0.02, scoreDisplayMode: "numeric", displayValue: "9.1 s" },
+          "image-delivery-insight": { id: "image-delivery-insight", title: "Improve image delivery", score: 0.5, scoreDisplayMode: "metricSavings", details: { items: [{ url: "https://cdn.example/hero.jpg", totalBytes: 1048576, wastedBytes: 524288 }] } },
+          "speed-index": { id: "speed-index", title: "Speed Index", score: 0.95, scoreDisplayMode: "numeric" },
+          "aria-dialog-name": { id: "aria-dialog-name", title: "Dialogs have accessible names", score: 0, scoreDisplayMode: "binary", details: { items: [{ node: { snippet: '<div role="dialog">' } }] } },
+        },
+      },
+    });
+    expect(result.performance).toBe(51);
+    expect(result.failing.performance.map((a) => a.id)).toEqual(["largest-contentful-paint", "image-delivery-insight"]);
+    expect(result.failing.performance[1].items[0]).toBe("https://cdn.example/hero.jpg (1024 KB, 512 KB could be saved)");
+    const issues = lighthouseIssues(result);
+    expect(issues.find((i) => i.check === "lighthouse-accessibility")?.severity).toBe("error");
+    expect(issues.find((i) => i.message.startsWith("Largest Contentful Paint"))?.severity).toBe("error");
   });
 });

@@ -17,6 +17,35 @@ export interface TextBlock {
 export interface ImageFact {
   src: string;
   alt: string | null; // null when the alt attribute is missing
+  sized: boolean; // has both width and height attributes, so the page does not jump while it loads
+}
+
+/** Accessibility facts that can be read from the HTML alone, without CSS or scripts. */
+export interface A11yFacts {
+  unnamedLinks: string[]; // short descriptions of links with no text or label
+  unnamedButtons: string[];
+  unlabeledFields: string[];
+  headingSkips: string[]; // for example "h2 then h4: Our story"
+  h1Count: number;
+  duplicateIds: string[]; // only ids that labels or ARIA attributes point to
+  zoomDisabled: boolean; // the viewport meta tag blocks pinch zoom
+}
+
+/** The parts of a Google Lighthouse run that the report uses. */
+export interface LighthouseAudit {
+  id: string;
+  title: string;
+  score: number;
+  displayValue?: string;
+  group?: string; // "metrics", "insights", "diagnostics", or an accessibility group
+  items: string[]; // the worst offenders: image URLs with sizes, or HTML snippets
+}
+
+export interface LighthouseResult {
+  performance: number | null; // 0 to 100
+  accessibility: number | null;
+  failing: { performance: LighthouseAudit[]; accessibility: LighthouseAudit[] };
+  error?: string;
 }
 
 export interface PriceFact {
@@ -39,6 +68,7 @@ export interface PageFacts {
   links: string[]; // absolute URLs of same-site links
   prices: PriceFact[];
   priceCurrencies: string[]; // from JSON-LD offers and itemprop="priceCurrency"
+  a11y: A11yFacts;
 }
 
 export type Severity = "error" | "warning" | "notice";
@@ -61,7 +91,14 @@ export type CheckId =
   | "currency"
   | "number-format"
   | "cross-locale-link"
-  | "broken-link";
+  | "broken-link"
+  | "a11y-names"
+  | "a11y-headings"
+  | "a11y-ids"
+  | "a11y-zoom"
+  | "image-size"
+  | "lighthouse-performance"
+  | "lighthouse-accessibility";
 
 export interface Issue {
   check: CheckId;
@@ -77,11 +114,13 @@ export interface LocaleReport {
   url: string;
   facts: PageFacts | null; // null when the page could not be loaded
   issues: Issue[];
+  lighthouse?: LighthouseResult;
 }
 
 export interface Report {
   source: PageFacts;
   sourceIssues: Issue[];
+  sourceLighthouse?: LighthouseResult;
   locales: LocaleReport[];
   checkedAt: string; // ISO date
 }

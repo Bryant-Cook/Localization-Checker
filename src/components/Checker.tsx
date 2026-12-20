@@ -3,17 +3,21 @@
 // The whole check flow: find a page's language versions, choose which to check,
 // load them through the Worker, and show the report.
 
-import { useId, useRef, useState } from "react";
-import { linkStatus, loadPage, pastedPage, pool } from "@/lib/api";
+import { useEffect, useId, useRef, useState } from "react";
+import { linkStatus, loadPage, pastedPage, pool, saveSchedule } from "@/lib/api";
+import { runLighthouse } from "@/lib/lighthouse";
 import { sameUrl } from "@/lib/checks";
 import { displayName } from "@/lib/locales";
 import { buildReport, type FetchedPage } from "@/lib/report";
-import type { Alternate, PageFacts, Report } from "@/lib/types";
+import type { Alternate, LighthouseResult, PageFacts, Report } from "@/lib/types";
 import Results from "./Results";
+import Schedules from "./Schedules";
 
 type Phase = "idle" | "finding" | "choosing" | "checking" | "done";
 
 const LINKS_PER_PAGE = 25;
+// A browser key that only works on this site. Without it, the Lighthouse option is hidden.
+const PSI_KEY = process.env.NEXT_PUBLIC_PSI_KEY ?? "";
 
 function parseManual(text: string): Alternate[] {
   return text
@@ -24,11 +28,14 @@ function parseManual(text: string): Alternate[] {
 }
 
 export default function Checker() {
-  const ids = { url: useId(), keep: useId(), links: useId(), manual: useId(), paste: useId() };
+  const ids = { url: useId(), keep: useId(), links: useId(), lighthouse: useId(), manual: useId(), paste: useId() };
   const [phase, setPhase] = useState<Phase>("idle");
   const [url, setUrl] = useState("");
   const [keepTerms, setKeepTerms] = useState("");
   const [checkLinks, setCheckLinks] = useState(false);
+  const [lighthouse, setLighthouse] = useState(false);
+  const [sourceLighthouse, setSourceLighthouse] = useState<LighthouseResult | undefined>();
+  const [schedulesVersion, setSchedulesVersion] = useState(0);
   const [manual, setManual] = useState("");
   const [source, setSource] = useState<PageFacts | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
@@ -40,6 +47,13 @@ export default function Checker() {
   const [report, setReport] = useState<Report | null>(null);
   const chooseHeading = useRef<HTMLHeadingElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
+
+  // Links in the email open the checker with ?url=, so fill the field from it.
+  useEffect(() => {
+    const fromLink = new URLSearchParams(window.location.search).get("url");
+    // After the first render, so the static HTML and the first client render match.
+    if (fromLink) queueMicrotask(() => setUrl(fromLink));
+  }, []);
 
   const options = () => ({ keepTerms: keepTerms.split(",").map((t) => t.trim()).filter(Boolean) });
 
@@ -97,6 +111,8 @@ export default function Checker() {
     setPhase("checking");
     let done = 0;
     setStatus(`Checking ${list.length} pages…`);
+    // Lighthouse runs on Google's servers, about 20 seconds a page, 4 at a time.
+    const lighthouseRuns = lighthouse && PSI_KEY ? pool([source.url, ...list.map((a) => a.href)], 4, (u) => runLighthouse(u, PSI_KEY)) : null;
     const fetched = await pool(list, 3, async (alt) => {
       const result = await loadPage(alt.href, alt.hreflang);
       const page: FetchedPage = { hreflang: alt.hreflang, url: alt.href, facts: result.facts, error: result.error };
@@ -109,8 +125,16 @@ export default function Checker() {
       setStatus(`Checked ${done} of ${list.length}: ${displayName(alt.hreflang)}.`);
       return page;
     });
+    let sourceLh: LighthouseResult | undefined;
+    if (lighthouseRuns) {
+      setStatus(`Waiting for Lighthouse on ${list.length + 1} pages. This takes about 20 seconds a page.`);
+      const results = await lighthouseRuns;
+      sourceLh = results[0];
+      fetched.forEach((page, i) => (page.lighthouse = results[i + 1]));
+    }
+    setSourceLighthouse(sourceLh);
     setPages(fetched);
-    const built = buildReport(fullSource, fetched, options());
+    const built = buildReport(fullSource, fetched, options(), sourceLh);
     setSource(fullSource);
     setReport(built);
     setPhase("done");
@@ -123,8 +147,18 @@ export default function Checker() {
     if (!source) return;
     const next = pages.map((p) => (p.hreflang === hreflang ? { ...p, facts: pastedPage(html, p.url), error: undefined } : p));
     setPages(next);
-    setReport(buildReport(source, next, options()));
+    setReport(buildReport(source, next, options(), sourceLighthouse));
     setStatus(`Checked the pasted HTML for ${displayName(hreflang)}.`);
+  }
+
+  async function schedule(frequency: "daily" | "weekly"): Promise<string> {
+    if (!source) return "Run a check first.";
+    const result = await saveSchedule({ url: source.url, keepTerms: options().keepTerms, checkLinks, lighthouse, frequency });
+    if (result.error) return result.error;
+    setSchedulesVersion((v) => v + 1);
+    return frequency === "daily"
+      ? "Saved. You will get this report by email every morning."
+      : "Saved. You will get this report by email every Monday morning.";
   }
 
   function reset() {
@@ -184,6 +218,15 @@ export default function Checker() {
           <input id={ids.links} type="checkbox" checked={checkLinks} onChange={(e) => setCheckLinks(e.target.checked)} />
           <label htmlFor={ids.links}>Also check up to {LINKS_PER_PAGE} links on each page for errors (slower)</label>
         </div>
+
+        {PSI_KEY && (
+          <div className="field field--check">
+            <input id={ids.lighthouse} type="checkbox" checked={lighthouse} onChange={(e) => setLighthouse(e.target.checked)} />
+            <label htmlFor={ids.lighthouse}>
+              Also run Google Lighthouse on each page for speed and accessibility scores (about 20 seconds a page)
+            </label>
+          </div>
+        )}
 
         <details className="field disclosure">
           <summary>Add pages by hand</summary>
@@ -272,7 +315,9 @@ export default function Checker() {
         </section>
       )}
 
-      {report && <Results report={report} headingRef={resultsHeading} onPaste={pasteLocale} />}
+      {report && <Results report={report} headingRef={resultsHeading} onPaste={pasteLocale} onSchedule={schedule} />}
+
+      <Schedules version={schedulesVersion} />
     </>
   );
 }
