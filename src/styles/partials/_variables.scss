@@ -69,6 +69,6 @@ $radius: 4px;
 $bp-md: 48rem;
 $bp-lg: 64rem;
 
-// Intro tiles: a wall of language versions, colored like the results grid.
-$light-tile-dim: $light-cell-notice;
-$dark-tile-dim: $dark-cell-notice;
+// Tile layer: a full-width wall of language versions.
+$light-tile-dim: #dfe8f4;
+$dark-tile-dim: #18263a;

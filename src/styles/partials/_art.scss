@@ -9,88 +9,144 @@
   --tile-dim: #{$dark-tile-dim};
 }
 
-// The intro's tile art: the icon's 3-by-3 grid, grown into a picture of what
-// this tool does. Decorative, so it is hidden from screen readers and on
-// narrow screens. Tiles fade in once on load, unless motion is reduced.
+// The page's tile layer: the icon's grid, used as a background picture, a
+// footer accent, and a mark beside each section heading. All decorative:
+// hidden from screen readers, never under form fields or cards, and drawn
+// faint enough that text over it keeps its contrast.
 
-.intro {
-  @media (min-width: $bp-lg) {
-    grid-template-columns: minmax(0, $measure) minmax(0, 1fr);
-    column-gap: 3rem;
-    align-items: center;
-    max-width: none;
-  }
-
-  &__text {
-    display: grid;
-    gap: 0.75rem;
-  }
+body {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
 }
 
-.art {
-  display: none;
-
-  @media (min-width: $bp-lg) {
-    display: grid;
-    justify-self: end;
-  }
+// The header lets the tiles show through, so they run to the top of the page.
+.site-header {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(6px);
 }
 
-.art__tile {
-  border-radius: 20%;
+.backdrop {
+  position: absolute;
+  inset-inline: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.backdrop__grid {
+  position: absolute;
+  display: grid;
+}
+
+.tile {
+  border-radius: 22%;
   background: var(--tile-dim);
-  animation: art-in 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: tile-in 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }
 }
 
-// Delay steps, set per tile by class, so each picture can order its own reveal.
-@for $i from 0 through 14 {
-  .art__tile--d#{$i} {
-    animation-delay: #{80 + $i * 55}ms;
+// Reveal order, set per tile by class.
+@for $i from 0 through 16 {
+  .tile--d#{$i} {
+    animation-delay: #{60 + $i * 45}ms;
   }
 }
 
-@keyframes art-in {
+@keyframes tile-in {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.92);
+    transform: scale(0.85);
   }
 }
 
-// A wall of language versions: the source page in the accent color, and a few
-// versions colored like an error, warning, or notice cell in the results.
-.art--locales {
-  grid-template-columns: repeat(5, 4.25rem);
-  gap: 0.5rem;
-  transform: rotate(-4deg);
-
-  .art__tile {
-    display: grid;
-    place-items: center;
-    height: 2.75rem;
-    border-radius: 0.55rem;
-    color: var(--cell-notice-ink);
-    font-family: $font-mono;
-    font-size: 0.78rem;
-    letter-spacing: 0.01em;
+// Windows high contrast mode: drop the decoration.
+@media (forced-colors: active) {
+  .backdrop,
+  main h2::before {
+    display: none;
   }
+}
 
-  .art__tile--source {
-    background: var(--accent);
-    color: var(--accent-ink);
-    font-weight: 600;
-  }
+// A small copy of the icon's pattern beside each section heading.
+main h2::before {
+  content: '';
+  display: inline-block;
+  vertical-align: 0.12em;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 1px;
+}
 
-  .art__tile--error {
-    background: var(--cell-error);
-    color: var(--cell-error-ink);
-  }
+// A full-width wall of large squares that fades down the page, with a few
+// colored like the results grid. A shorter band rises behind the footer.
+.backdrop--top {
+  top: 0;
+  height: 62rem;
+  mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.55) 35%, transparent 100%);
+}
 
-  .art__tile--warning {
-    background: var(--cell-warning);
-    color: var(--cell-warning-ink);
-  }
+.backdrop--foot {
+  bottom: 0;
+  height: 16rem;
+  mask-image: linear-gradient(to top, rgb(0 0 0 / 0.8) 0%, transparent 100%);
+}
+
+.backdrop--locales .backdrop__grid {
+  left: 50%;
+  translate: -50% 0;
+  grid-template-columns: repeat(24, 5.5rem);
+  gap: 0.625rem;
+}
+
+.backdrop--top .backdrop__grid {
+  top: -1.5rem;
+}
+
+.backdrop--foot .backdrop__grid {
+  bottom: -1.5rem;
+}
+
+.backdrop--locales .tile {
+  aspect-ratio: 1;
+}
+
+.tile--o1 {
+  opacity: 0.55;
+}
+
+.tile--o2 {
+  opacity: 0.8;
+}
+
+// Colored squares sit only beside the text, never under it.
+.tile--accent {
+  background: var(--accent);
+  opacity: 0.5;
+}
+
+.tile--error {
+  background: var(--cell-error);
+  opacity: 0.45;
+}
+
+.tile--warning {
+  background: var(--cell-warning);
+  opacity: 0.7;
+}
+
+.site-footer {
+  padding-bottom: 7rem;
+}
+
+// Heading mark: three squares in a row, the last in the accent color.
+main h2::before {
+  margin-right: 1.625rem;
+  background: var(--cell-notice);
+  box-shadow:
+    0.5rem 0 0 var(--cell-notice),
+    1rem 0 0 var(--accent);
 }
