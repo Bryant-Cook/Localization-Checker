@@ -8,6 +8,8 @@
 
 interface Env {
   ASSETS: Fetcher;
+  /** The private key in the sign-in link. When it is not set (local dev), the site is open. */
+  ACCESS_KEY?: string;
   LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
 
@@ -143,10 +145,50 @@ async function getStatus(target: URL): Promise<Response> {
   }
 }
 
+const ACCESS_COOKIE = "mr_access";
+
+function cookie(request: Request, name: string): string | null {
+  for (const part of (request.headers.get("Cookie") ?? "").split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k === name) return v.join("=");
+  }
+  return null;
+}
+
+/**
+ * The site is private. Opening it once with ?key=<ACCESS_KEY> sets a one-year
+ * cookie and redirects to the same page without the key. Every other request
+ * without the cookie gets a plain 404, so the site looks like it is not there.
+ */
+function gate(request: Request, env: Env, url: URL): Response | null {
+  if (!env.ACCESS_KEY) return null;
+  if (url.searchParams.get("key") === env.ACCESS_KEY) {
+    url.searchParams.delete("key");
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: url.pathname + url.search,
+        "Set-Cookie": `${ACCESS_COOKIE}=${env.ACCESS_KEY}; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+  if (cookie(request, ACCESS_COOKIE) === env.ACCESS_KEY) return null;
+  return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" } });
+}
+
+function noIndex(response: Response): Response {
+  const out = new Response(response.body, response);
+  out.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return out;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    const blocked = gate(request, env, url);
+    if (blocked) return noIndex(blocked);
+    if (!url.pathname.startsWith("/api/")) return noIndex(await env.ASSETS.fetch(request));
 
     if (request.method !== "GET") return json({ error: "Use GET." }, 405);
     if (!fromApp(request)) return json({ error: "This API only answers the Localization Checker app." }, 403);
