@@ -3,7 +3,7 @@
 // Every check is a pure function of PageFacts, so the tests can run without a network.
 
 import { canGuess, guessLanguage, latinShare, words } from "./detect";
-import { canonicalTag, currencyMarks, decimalSeparator, expectedCurrency, parseTag, sameLanguage } from "./locales";
+import { canonicalTag, currencyMarks, decimalSeparator, displayName, expectedCurrency, parseTag, sameLanguage } from "./locales";
 import { siteHost } from "./parse";
 import type { Alternate, Issue, PageFacts } from "./types";
 
@@ -121,6 +121,7 @@ export function checkLocale(
   const tag = parseTag(hreflang);
   const sourceTag = parseTag(source.lang ?? alternates.find((a) => sameUrl(a.href, source.url))?.hreflang ?? "en");
   const translated = !tag.isDefault && tag.language !== sourceTag.language;
+  const inLanguage = `Text in ${displayName(tag.language)}`;
 
   // Loading and redirects.
   if (target.status !== 200) {
@@ -139,9 +140,9 @@ export function checkLocale(
   // <html lang>.
   if (!tag.isDefault) {
     if (!target.lang) {
-      issues.push({ check: "html-lang", severity: "error", message: `The <html> element has no lang attribute. It should be "${hreflang}".` });
+      issues.push({ check: "html-lang", severity: "error", message: `The <html> element has no lang attribute. It should be "${hreflang}".`, detail: "<html>", expected: `<html lang="${hreflang}">` });
     } else if (!sameLanguage(target.lang, hreflang)) {
-      issues.push({ check: "html-lang", severity: "error", message: `The page says its language is "${target.lang}", but hreflang says "${hreflang}".` });
+      issues.push({ check: "html-lang", severity: "error", message: `The page says its language is "${target.lang}", but hreflang says "${hreflang}".`, detail: `lang="${target.lang}"`, expected: `lang="${hreflang}"` });
     } else {
       const langRegion = parseTag(target.lang).region;
       if (langRegion && tag.region && langRegion !== tag.region) {
@@ -180,20 +181,20 @@ export function checkLocale(
   } else if (!sameUrl(target.canonical, target.url) && !sameUrl(target.canonical, target.requestedUrl)) {
     const other = alternates.find((a) => sameUrl(a.href, target.canonical));
     issues.push(other
-      ? { check: "canonical", severity: "error", message: `The canonical link points to the ${other.hreflang} version, which tells search engines to ignore this page.`, detail: target.canonical }
-      : { check: "canonical", severity: "warning", message: "The canonical link points to a different URL.", detail: target.canonical });
+      ? { check: "canonical", severity: "error", message: `The canonical link points to the ${other.hreflang} version, which tells search engines to ignore this page.`, detail: target.canonical, expected: target.url }
+      : { check: "canonical", severity: "warning", message: "The canonical link points to a different URL.", detail: target.canonical, expected: target.url });
   }
 
   // Titles and descriptions.
   if (!target.title) {
     issues.push({ check: "missing-meta", severity: "error", message: "The page has no title." });
   } else if (translated && target.title === source.title) {
-    issues.push({ check: "untranslated-meta", severity: "warning", message: "The page title is the same as the source page.", detail: target.title });
+    issues.push({ check: "untranslated-meta", severity: "warning", message: "The page title is the same as the source page.", detail: target.title, expected: inLanguage });
   }
   if (!target.metaDescription) {
     issues.push({ check: "missing-meta", severity: "notice", message: "The page has no meta description." });
   } else if (translated && target.metaDescription === source.metaDescription) {
-    issues.push({ check: "untranslated-meta", severity: "warning", message: "The meta description is the same as the source page.", detail: target.metaDescription });
+    issues.push({ check: "untranslated-meta", severity: "warning", message: "The meta description is the same as the source page.", detail: target.metaDescription, expected: inLanguage });
   }
 
   // Text.
@@ -204,9 +205,12 @@ export function checkLocale(
     const flagged = new Set<string>();
     for (const block of target.textBlocks) {
       if (words(block.text).length < 3 || isKept(block.text, options.keepTerms)) continue;
+      // Options in a <select> are often a language or country picker, which
+      // shows each name in its own language on purpose.
+      if (block.where === "option") continue;
       if (sourceTexts.has(block.text)) {
         flagged.add(block.text);
-        untranslated.push({ check: "untranslated-text", severity: "warning", message: `This ${block.where} text is the same as on the source page.`, detail: block.text });
+        untranslated.push({ check: "untranslated-text", severity: "warning", message: `This ${block.where} text is the same as on the source page.`, detail: block.text, expected: inLanguage });
       }
     }
     const targetCode = guessCode(tag.language);
@@ -216,7 +220,7 @@ export function checkLocale(
       const guess = guessLanguage(block.text);
       if (!guess || guess === targetCode) continue;
       if (canGuess(targetCode) || (nonLatinTarget && latinShare(block.text) > 0.9)) {
-        wrongLanguage.push({ check: "wrong-language", severity: "warning", message: `This ${block.where} text looks like it is in ${guess.toUpperCase()}, not ${tag.language.toUpperCase()}.`, detail: block.text });
+        wrongLanguage.push({ check: "wrong-language", severity: "warning", message: `This ${block.where} text looks like it is in ${guess.toUpperCase()}, not ${tag.language.toUpperCase()}.`, detail: block.text, expected: inLanguage });
       }
     }
     issues.push(...capped(untranslated, "untranslated text blocks"), ...capped(wrongLanguage, "wrong-language blocks"));
@@ -227,7 +231,7 @@ export function checkLocale(
       .map((i) => i.alt)
       .filter((a): a is string => !!a && sourceAlts.has(a) && !isKept(a, options.keepTerms));
     for (const alt of [...new Set(copiedAlts)].slice(0, MAX_PER_CHECK)) {
-      issues.push({ check: "alt-untranslated", severity: "warning", message: "This image alt text is the same as on the source page.", detail: alt });
+      issues.push({ check: "alt-untranslated", severity: "warning", message: "This image alt text is the same as on the source page.", detail: alt, expected: inLanguage });
     }
   }
   issues.push(...altMissing(target));
@@ -238,7 +242,7 @@ export function checkLocale(
     const locale = canonicalTag(hreflang) ?? hreflang;
     const wrongSchema = target.priceCurrencies.filter((c) => c !== currency);
     if (wrongSchema.length) {
-      issues.push({ check: "currency", severity: "error", message: `Structured data lists prices in ${wrongSchema.join(", ")}, but shoppers in ${tag.region} expect ${currency}.` });
+      issues.push({ check: "currency", severity: "error", message: `Structured data lists prices in ${wrongSchema.join(", ")}, but shoppers in ${tag.region} expect ${currency}.`, detail: wrongSchema.join(", "), expected: currency });
     }
     const expectedMarks = currencyMarks(currency, locale);
     const otherMarks = ["USD", "EUR", "GBP", "CAD", "AUD", "CHF", "SEK", "NOK", "DKK", "PLN", "JPY", "CNY", "INR", "MXN", "BRL"]
@@ -252,13 +256,13 @@ export function checkLocale(
       const hasExpected = expectedMarks.some((m) => price.text.includes(m));
       const other = otherMarks.find(({ mark }) => price.text.includes(mark));
       if (!hasExpected && other) {
-        wrongCurrency.push({ check: "currency", severity: "error", message: `A price shows ${other.c}, but shoppers in ${tag.region} expect ${currency}.`, detail: price.text });
+        wrongCurrency.push({ check: "currency", severity: "error", message: `A price shows ${other.c}, but shoppers in ${tag.region} expect ${currency}.`, detail: price.text, expected: `A price in ${currency}` });
         continue;
       }
       const m = price.text.match(/\d([.,])(\d{2})(?!\d)/g);
       const used = m?.length ? m[m.length - 1][1] : null;
       if (used && used !== sep) {
-        wrongFormat.push({ check: "number-format", severity: "warning", message: `A price uses "${used}" for decimals, but ${locale} uses "${sep}".`, detail: price.text });
+        wrongFormat.push({ check: "number-format", severity: "warning", message: `A price uses "${used}" for decimals, but ${locale} uses "${sep}".`, detail: price.text, expected: `"${sep}" before the cents` });
       }
     }
     issues.push(...capped(wrongCurrency, "wrong-currency prices"), ...capped(wrongFormat, "price format issues"));
@@ -283,7 +287,7 @@ export function checkLocale(
       if (token === myToken) continue;
       const other = otherTokens.get(token);
       if (other) {
-        cross.push({ check: "cross-locale-link", severity: "warning", message: `This link goes to the ${other} version of the site.`, detail: link });
+        cross.push({ check: "cross-locale-link", severity: "warning", message: `This link goes to the ${other} version of the site.`, detail: link, expected: `A link inside the ${hreflang} site` });
       }
     }
     issues.push(...capped(cross, "cross-locale links"));

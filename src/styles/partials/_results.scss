@@ -1,16 +1,23 @@
 // src/styles/partials/_results.scss
-// Issues read like an editor's marks on a proof: severities are circled notes,
-// and the quoted text carries the mark (a red wavy underline for text to
-// translate, a strike for something wrong, a caret for something missing).
+// The report grid (languages by checks) and the details for the picked language.
 @use 'variables' as *;
 
 .results {
   display: grid;
-  gap: 2rem;
+  gap: 1.5rem;
 
   &__head {
-    display: grid;
-    gap: 0.75rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 1rem;
+
+    > div:first-child {
+      display: grid;
+      gap: 0.4rem;
+      max-width: $measure;
+    }
   }
 
   h2:focus {
@@ -18,193 +25,256 @@
   }
 
   h2:focus-visible {
-    outline: 3px solid var(--blue);
+    outline: 3px solid var(--accent);
   }
 }
 
-.table-wrap {
+.cell--error {
+  background: var(--cell-error);
+  color: var(--cell-error-ink);
+  font-weight: 700;
+}
+
+.cell--warning {
+  background: var(--cell-warning);
+  color: var(--cell-warning-ink);
+}
+
+.cell--notice {
+  background: var(--cell-notice);
+  color: var(--cell-notice-ink);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  list-style: none;
+  font-size: $step--1;
+  color: var(--muted);
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__swatch {
+    width: 1.1rem;
+    height: 1.1rem;
+    border-radius: 2px;
+
+    &--pass {
+      border: 1px solid var(--line-strong);
+    }
+  }
+}
+
+.grid-wrap {
   overflow-x: auto;
 }
 
-.summary {
+.grid {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 3px;
   font-variant-numeric: tabular-nums;
 
-  th,
-  td {
-    padding: 0.6rem 0.75rem 0.6rem 0;
-    text-align: left;
-    border-bottom: 1px solid var(--rule);
-  }
-
-  td {
-    width: 6rem;
-  }
-
   thead th {
-    border-bottom: 2px solid var(--ink);
+    padding: 0 0.25rem 0.5rem;
+    color: var(--muted);
+    font-family: $font-condensed;
     font-size: $step--1;
-    font-weight: 650;
+    font-weight: 600;
+    text-align: center;
+    vertical-align: bottom;
+  }
+
+  .grid__lang {
+    padding-left: 0.75rem;
+    text-align: left;
   }
 
   tbody th {
+    padding: 0;
     font-weight: 400;
+    text-align: left;
   }
 
-  code {
+  td {
+    min-width: 4rem;
+    height: 2.75rem;
+    border-radius: 2px;
+    text-align: center;
+  }
+
+  td:not([class]) {
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .is-picked th {
+    box-shadow: inset 3px 0 0 var(--accent);
+    background: var(--picked);
+  }
+
+  &__pick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.5rem;
+    width: 100%;
+    min-width: 12rem;
+    min-height: 2.75rem;
+    padding: 0.35rem 0.75rem;
+    border: 0;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--raised);
+    }
+
+    &[aria-pressed='true'] .grid__name {
+      color: var(--accent);
+    }
+  }
+
+  &__name {
+    font-weight: 600;
+  }
+
+  &__tag {
     color: var(--muted);
+    font-size: $step--1;
   }
 }
 
-.locale {
+.detail {
   display: grid;
-  gap: 1rem;
-  padding-top: 1.75rem;
-  border-top: 1px solid var(--rule);
+  gap: 1.5rem;
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
 
   &__head {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
+    align-items: start;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 1rem;
+
+    .actions {
+      align-items: center;
+    }
   }
 
-  h3 code {
+  &__tag {
     color: var(--muted);
-    font-size: 0.7em;
+    font-size: 0.65em;
     font-weight: 400;
   }
 
   &__url {
+    margin-top: 0.35rem;
     font-family: $font-mono;
-    font-size: 0.85rem;
-  }
-}
-
-.clean {
-  color: var(--blue);
-  font-style: italic;
-}
-
-.groups {
-  display: grid;
-}
-
-.group {
-  border-bottom: 1px solid var(--rule);
-
-  &:first-child {
-    border-top: 1px solid var(--rule);
-  }
-
-  summary {
-    display: flex;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.7rem 0;
-    cursor: pointer;
-  }
-
-  &__name {
-    font-weight: 650;
-  }
-
-  &__count {
-    color: var(--muted);
     font-size: $step--1;
-    white-space: nowrap;
+  }
+
+  &__clean {
+    color: var(--ok);
+    font-weight: 600;
+  }
+
+  &__group {
+    display: grid;
+    gap: 0.75rem;
+
+    h4 {
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--line);
+    }
   }
 }
 
-.issues {
+.findings {
   display: grid;
-  gap: 0.25rem;
-  padding: 0 0 1rem;
+  gap: 1.25rem;
   list-style: none;
 }
 
-.issue {
+.finding {
   display: grid;
-  grid-template-columns: 6.25rem 1fr;
-  gap: 0.3rem 1rem;
-  padding: 0.6rem 0;
+  gap: 0.5rem;
 
-  &__message {
-    grid-column: 2;
+  &__severity {
+    font-weight: 700;
   }
 
-  &__detail {
-    grid-column: 2;
+  &--error &__severity {
+    color: var(--error);
+  }
+
+  &--warning &__severity {
+    color: var(--warning);
+  }
+
+  &--notice &__severity {
+    color: var(--notice);
+  }
+
+  &__title {
+    font-weight: 500;
+  }
+
+  &__compare {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border: 1px solid var(--line);
+    border-radius: $radius;
+
+    > div {
+      display: grid;
+      align-content: start;
+      gap: 0.25rem;
+      padding: 0.75rem 1rem;
+    }
+
+    > div + div {
+      border-left: 1px solid var(--line);
+    }
+
+    @media (max-width: $bp-md) {
+      grid-template-columns: 1fr;
+
+      > div + div {
+        border-left: 0;
+        border-top: 1px solid var(--line);
+      }
+    }
+  }
+
+  &__single {
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: $radius;
+  }
+
+  &__label {
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  &__found,
+  &__expected {
     font-family: $font-mono;
-    font-size: 0.875rem;
-    color: var(--ink);
+    font-size: $step--1;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-
-    &--underline {
-      text-decoration: underline wavy var(--red);
-      text-decoration-thickness: 1px;
-      text-underline-offset: 0.3em;
-      text-decoration-skip-ink: none;
-    }
-
-    &--strike {
-      text-decoration: line-through var(--red);
-      text-decoration-thickness: 1.5px;
-    }
-
-    &--caret::before {
-      content: '‸ ';
-      color: var(--red);
-      font-weight: 700;
-    }
-
-    &--plain {
-      color: var(--muted);
-    }
-  }
-}
-
-// Circled notes, like an editor's marks in the margin.
-.badge {
-  grid-row: span 2;
-  justify-self: start;
-  align-self: start;
-  padding: 0.05rem 0.6rem;
-  border: 1.5px solid currentColor;
-  border-radius: 999px;
-  font-size: 0.8125rem;
-  font-weight: 650;
-
-  &--error {
-    color: var(--red);
-    background: var(--red-soft);
-  }
-
-  &--warning {
-    color: var(--amber);
-    background: var(--amber-soft);
-  }
-
-  &--notice {
-    color: var(--blue);
-    background: var(--blue-soft);
-  }
-}
-
-@media (max-width: $bp-md) {
-  .issue {
-    grid-template-columns: 1fr;
-
-    &__message,
-    &__detail {
-      grid-column: 1;
-    }
-  }
-
-  .badge {
-    grid-row: auto;
   }
 }

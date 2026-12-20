@@ -68,6 +68,7 @@ export interface Issue {
   severity: Severity;
   message: string; // one plain sentence
   detail?: string; // the text, URL, or element involved
+  expected?: string; // what the page should show in place of detail
 }
 
 /** The result for one language version. */

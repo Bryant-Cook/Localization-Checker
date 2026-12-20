@@ -20,8 +20,9 @@
   left: 0.75rem;
   z-index: 10;
   padding: 0.6rem 1rem;
-  background: var(--ink);
-  color: var(--sheet);
+  border-radius: $radius;
+  background: var(--accent);
+  color: var(--accent-ink);
   transform: translateY(-200%);
 
   &:focus-visible {

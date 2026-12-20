@@ -14,7 +14,7 @@ function subscribe(onChange: () => void) {
 const isDark = () => document.body.classList.contains("dark-theme");
 
 export default function ThemeToggle() {
-  const dark = useSyncExternalStore(subscribe, isDark, () => false);
+  const dark = useSyncExternalStore(subscribe, isDark, () => true);
 
   function toggle() {
     const next = !isDark();

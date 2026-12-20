@@ -1,12 +1,13 @@
 "use client";
 // src/components/Results.tsx
-// The report: a summary table, then one section per language version with
-// issues grouped by check. Severity is always shown as text, not color alone.
+// The report: a grid of languages by checks, then the details for the language
+// you select. Each cell shows a count, and the details always name the
+// severity in words, so color is never the only signal.
 
 import { useId, useState, type RefObject } from "react";
 import { displayName } from "@/lib/locales";
-import { CHECK_LABELS, countBySeverity, groupByCheck, toCsv, toMarkdown } from "@/lib/report";
-import type { CheckId, Issue, LocaleReport, Report, Severity } from "@/lib/types";
+import { COLUMNS, countBySeverity, sortIssues, toCsv, toMarkdown, worstSeverity } from "@/lib/report";
+import type { Issue, LocaleReport, Report, Severity } from "@/lib/types";
 
 interface Props {
   report: Report;
@@ -15,23 +16,18 @@ interface Props {
 }
 
 const SEVERITY_LABEL: Record<Severity, string> = { error: "Error", warning: "Warning", notice: "Notice" };
+const SEVERITY_WORDS: Record<Severity, [string, string]> = { error: ["error", "errors"], warning: ["warning", "warnings"], notice: ["notice", "notices"] };
+const SOURCE = "__source";
 
-// The proof mark each check puts on its quoted text: underline what needs
-// translating, strike what is wrong, and put a caret where something is missing.
-const MARK: Partial<Record<CheckId, "underline" | "strike" | "caret">> = {
-  "untranslated-text": "underline",
-  "wrong-language": "underline",
-  "untranslated-meta": "underline",
-  "alt-untranslated": "underline",
-  currency: "strike",
-  "number-format": "strike",
-  "broken-link": "strike",
-  "cross-locale-link": "strike",
-  "alt-missing": "caret",
-  "hreflang-return": "caret",
-  "hreflang-self": "caret",
-  "hreflang-set": "caret",
-};
+/** One row of the grid: the source page or a language version. */
+interface Row {
+  key: string;
+  name: string;
+  tag: string;
+  url: string;
+  issues: Issue[];
+  locale: LocaleReport | null;
+}
 
 function download(name: string, type: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -52,39 +48,35 @@ function fileStem(report: Report): string {
   return `localization-${host}-${report.checkedAt.slice(0, 10)}`;
 }
 
-function IssueList({ issues }: { issues: Issue[] }) {
-  return (
-    <ul className="issues">
-      {issues.map((issue, i) => (
-        <li key={i} className={`issue issue--${issue.severity}`}>
-          <span className={`badge badge--${issue.severity}`}>{SEVERITY_LABEL[issue.severity]}</span>
-          <span className="issue__message">{issue.message}</span>
-          {issue.detail && <code className={`issue__detail issue__detail--${MARK[issue.check] ?? "plain"}`}>{issue.detail}</code>}
-        </li>
-      ))}
-    </ul>
-  );
+function summarize(issues: Issue[]): string {
+  const c = countBySeverity(issues);
+  const parts = (["error", "warning", "notice"] as Severity[]).filter((s) => c[s]).map((s) => `${c[s]} ${SEVERITY_WORDS[s][c[s] === 1 ? 0 : 1]}`);
+  return parts.length ? parts.join(", ") : "No problems found";
 }
 
-function Groups({ issues }: { issues: Issue[] }) {
-  if (!issues.length) return <p className="clean">No issues found.</p>;
+function IssueRow({ issue }: { issue: Issue }) {
   return (
-    <div className="groups">
-      {groupByCheck(issues).map((group) => {
-        const counts = countBySeverity(group.issues);
-        return (
-          <details key={group.check} className="group" open={counts.error > 0}>
-            <summary>
-              <span className="group__name">{CHECK_LABELS[group.check]}</span>
-              <span className="group__count">
-                {group.issues.length} {group.issues.length === 1 ? "issue" : "issues"}
-              </span>
-            </summary>
-            <IssueList issues={group.issues} />
-          </details>
-        );
-      })}
-    </div>
+    <li className={`finding finding--${issue.severity}`}>
+      <p className="finding__title">
+        <span className="finding__severity">{SEVERITY_LABEL[issue.severity]}.</span> {issue.message}
+      </p>
+      {issue.detail && (
+        <div className={issue.expected ? "finding__compare" : "finding__single"}>
+          <div>
+            {issue.expected && <p className="finding__label">Found</p>}
+            <p className="finding__found">
+              <mark>{issue.detail}</mark>
+            </p>
+          </div>
+          {issue.expected && (
+            <div>
+              <p className="finding__label">Expected</p>
+              <p className="finding__expected">{issue.expected}</p>
+            </div>
+          )}
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -104,28 +96,49 @@ function PasteForm({ locale, onPaste }: { locale: LocaleReport; onPaste: Props["
 }
 
 export default function Results({ report, headingRef, onPaste }: Props) {
-  const [copied, setCopied] = useState("");
-  const all = [...report.sourceIssues, ...report.locales.flatMap((l) => l.issues)];
-  const total = countBySeverity(all);
+  const rows: Row[] = [
+    { key: SOURCE, name: "Source page", tag: report.source.lang ?? "", url: report.source.url, issues: report.sourceIssues, locale: null },
+    ...report.locales.map((l) => ({ key: l.hreflang, name: displayName(l.hreflang), tag: l.hreflang, url: l.url, issues: l.issues, locale: l })),
+  ];
+  // Open on the language with the most errors, then the most issues. Skip x-default.
+  const ranked = rows
+    .filter((r) => r.locale && r.tag !== "x-default" && r.issues.length)
+    .sort((a, b) => countBySeverity(b.issues).error - countBySeverity(a.issues).error || b.issues.length - a.issues.length);
+  const firstPick = ranked[0] ?? rows.find((r) => r.issues.length) ?? rows[0];
+  const [picked, setPicked] = useState(firstPick.key);
+  const [status, setStatus] = useState("");
+  const detailId = useId();
+  const selected = rows.find((r) => r.key === picked) ?? rows[0];
+
+  function pick(row: Row) {
+    setPicked(row.key);
+    setStatus(`Showing ${row.name}: ${summarize(row.issues)}.`);
+  }
 
   async function copy(locale: LocaleReport) {
     try {
       await navigator.clipboard.writeText(toMarkdown(report, locale));
-      setCopied(`Copied the ${displayName(locale.hreflang)} issues as Markdown.`);
+      setStatus(`Copied the ${displayName(locale.hreflang)} issues as Markdown.`);
     } catch {
-      setCopied("Your browser blocked the clipboard. Download the CSV instead.");
+      setStatus("Your browser blocked the clipboard. Download the CSV instead.");
     }
   }
+
+  const groups = COLUMNS.map((col) => ({ ...col, issues: sortIssues(selected.issues.filter((i) => col.checks.includes(i.check))) })).filter(
+    (g) => g.issues.length,
+  );
 
   return (
     <section className="results" aria-labelledby="results-title">
       <div className="results__head">
-        <h2 id="results-title" ref={headingRef} tabIndex={-1}>
-          Report
-        </h2>
-        <p className="muted">
-          {total.error} errors, {total.warning} warnings, and {total.notice} notices across {report.locales.length + 1} pages.
-        </p>
+        <div>
+          <h2 id="results-title" ref={headingRef} tabIndex={-1}>
+            Report
+          </h2>
+          <p className="muted">
+            {summarize(rows.flatMap((r) => r.issues))} on {rows.length} pages. Select a language to see its problems.
+          </p>
+        </div>
         <div className="actions">
           <button type="button" className="button button--secondary" onClick={() => download(`${fileStem(report)}.csv`, "text/csv", toCsv(report))}>
             Download CSV
@@ -138,77 +151,109 @@ export default function Results({ report, headingRef, onPaste }: Props) {
             Download JSON
           </button>
         </div>
-        <p className="status" role="status" aria-live="polite">
-          {copied}
-        </p>
       </div>
 
-      <div className="table-wrap">
-        <table className="summary">
-          <caption className="visually-hidden">Issues by language version</caption>
+      <ul className="legend" aria-label="What the colors mean">
+        <li>
+          <span className="legend__swatch cell--error" aria-hidden="true" />
+          Has errors
+        </li>
+        <li>
+          <span className="legend__swatch cell--warning" aria-hidden="true" />
+          Warnings only
+        </li>
+        <li>
+          <span className="legend__swatch cell--notice" aria-hidden="true" />
+          Notices only
+        </li>
+        <li>
+          <span className="legend__swatch legend__swatch--pass" aria-hidden="true" />
+          Passed
+        </li>
+      </ul>
+
+      <div className="grid-wrap">
+        <table className="grid">
+          <caption className="visually-hidden">Issues found, by language and by check. Select a language to show its details below the table.</caption>
           <thead>
             <tr>
-              <th scope="col">Version</th>
-              <th scope="col">Errors</th>
-              <th scope="col">Warnings</th>
-              <th scope="col">Notices</th>
+              <th scope="col" className="grid__lang">
+                Language
+              </th>
+              {COLUMNS.map((col) => (
+                <th key={col.id} scope="col">
+                  {col.label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <th scope="row">
-                <a href="#locale-source">Source page</a>
-              </th>
-              <td>{countBySeverity(report.sourceIssues).error}</td>
-              <td>{countBySeverity(report.sourceIssues).warning}</td>
-              <td>{countBySeverity(report.sourceIssues).notice}</td>
-            </tr>
-            {report.locales.map((locale) => {
-              const c = countBySeverity(locale.issues);
-              return (
-                <tr key={locale.hreflang}>
-                  <th scope="row">
-                    <a href={`#locale-${locale.hreflang}`}>{displayName(locale.hreflang)}</a> <code>{locale.hreflang}</code>
-                  </th>
-                  <td>{c.error}</td>
-                  <td>{c.warning}</td>
-                  <td>{c.notice}</td>
-                </tr>
-              );
-            })}
+            {rows.map((row) => (
+              <tr key={row.key} className={row.key === picked ? "is-picked" : undefined}>
+                <th scope="row">
+                  <button type="button" className="grid__pick" aria-pressed={row.key === picked} aria-controls={detailId} onClick={() => pick(row)}>
+                    <span className="grid__name">{row.name}</span> <span className="grid__tag">{row.tag}</span>
+                  </button>
+                </th>
+                {COLUMNS.map((col) => {
+                  const issues = row.issues.filter((i) => col.checks.includes(i.check));
+                  const worst = worstSeverity(issues);
+                  return (
+                    <td key={col.id} className={worst ? `cell--${worst}` : undefined}>
+                      {worst ? (
+                        <>
+                          <span aria-hidden="true">{issues.length}</span>
+                          <span className="visually-hidden">{summarize(issues)}</span>
+                        </>
+                      ) : (
+                        <span className="visually-hidden">Passed</span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
 
-      <section className="locale" id="locale-source" aria-labelledby="locale-source-title">
-        <h3 id="locale-source-title">Source page</h3>
-        <p className="locale__url">
-          <a href={report.source.url}>{report.source.url}</a>
-        </p>
-        <Groups issues={report.sourceIssues} />
-      </section>
+      <p className="status" role="status" aria-live="polite">
+        {status}
+      </p>
 
-      {report.locales.map((locale) => {
-        const titleId = `locale-${locale.hreflang}-title`;
-        return (
-          <section key={locale.hreflang} className="locale" id={`locale-${locale.hreflang}`} aria-labelledby={titleId}>
-            <div className="locale__head">
-              <h3 id={titleId}>
-                {displayName(locale.hreflang)} <code>{locale.hreflang}</code>
-              </h3>
-              <button type="button" className="button button--small" onClick={() => copy(locale)}>
-                Copy as Markdown
-                <span className="visually-hidden"> for {displayName(locale.hreflang)}</span>
-              </button>
-            </div>
-            <p className="locale__url">
-              <a href={locale.url}>{locale.url}</a>
+      <section id={detailId} className="detail" aria-labelledby={`${detailId}-title`}>
+        <div className="detail__head">
+          <div>
+            <h3 id={`${detailId}-title`}>
+              {selected.name} <span className="detail__tag">{selected.tag}</span>
+            </h3>
+            <p className="detail__url">
+              <a href={selected.url}>{selected.url}</a>
             </p>
-            <Groups issues={locale.issues} />
-            {!locale.facts && <PasteForm locale={locale} onPaste={onPaste} />}
+          </div>
+          <div className="actions">
+            <p className="muted">{summarize(selected.issues)}</p>
+            {selected.locale && (
+              <button type="button" className="button button--small" onClick={() => copy(selected.locale!)}>
+                Copy for a ticket
+                <span className="visually-hidden"> ({selected.name})</span>
+              </button>
+            )}
+          </div>
+        </div>
+        {groups.length === 0 && <p className="detail__clean">Every check passed for this page.</p>}
+        {groups.map((g) => (
+          <section key={g.id} className="detail__group" aria-labelledby={`${detailId}-${g.id}`}>
+            <h4 id={`${detailId}-${g.id}`}>{g.label}</h4>
+            <ul className="findings">
+              {g.issues.map((issue, i) => (
+                <IssueRow key={i} issue={issue} />
+              ))}
+            </ul>
           </section>
-        );
-      })}
+        ))}
+        {selected.locale && !selected.locale.facts && <PasteForm locale={selected.locale} onPaste={onPaste} />}
+      </section>
     </section>
   );
 }

@@ -12,42 +12,38 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f3f5f4" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f1317" },
+    { media: "(prefers-color-scheme: light)", color: "#f4f6f8" },
+    { media: "(prefers-color-scheme: dark)", color: "#10141a" },
   ],
 };
 
 // Runs before the first paint, so the page never flashes the wrong theme.
-const themeScript = `try{var t=localStorage.getItem("theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.body.classList.add("dark-theme")}catch(e){}`;
+// Dark is the default. The light theme shows only after you turn dark mode off.
+const themeScript = `try{if(localStorage.getItem("theme")!=="light")document.body.classList.add("dark-theme")}catch(e){document.body.classList.add("dark-theme")}`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
       <head>
-        <link rel="preload" href="/fonts/source-sans.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
-        <link rel="preload" href="/fonts/source-serif.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/plex-sans.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body suppressHydrationWarning>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        <div className="sheet">
-          <div className="sheet__inner">
-            <header className="site-header">
-              <p className="site-header__name">Localization Checker</p>
-              <ThemeToggle />
-            </header>
-            <main id="main" className="main">
-              {children}
-            </main>
-            <footer className="site-footer">
-              <p className="muted">
-                Built by <a href="https://bryantcook.com">Bryant Cook</a>. A Cloudflare Worker fetches each page, and your browser runs the checks. Nothing is stored.
-              </p>
-            </footer>
+        <header className="site-header">
+          <div className="container site-header__inner">
+            <p className="site-header__name">Localization Checker</p>
+            <ThemeToggle />
           </div>
-        </div>
+        </header>
+        <main id="main" className="container main">
+          {children}
+        </main>
+        <footer className="container site-footer">
+          <p className="muted">A Cloudflare Worker fetches each page, and your browser runs the checks. Nothing is stored.</p>
+        </footer>
       </body>
     </html>
   );

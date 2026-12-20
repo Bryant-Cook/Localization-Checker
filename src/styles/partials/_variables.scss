@@ -1,53 +1,69 @@
 // src/styles/partials/_variables.scss
-// The look of an editor's proof: a cool white sheet on a gray desk, ink-black
-// text, a red pencil for errors, and the "non-photo blue" pencil editors use for
-// notes. _base.scss maps these to custom properties, and .dark-theme on <body>
-// switches the set. Every color pair passes WCAG AA, and every severity also has
-// a text label.
+// A dark instrument panel by default, with a light version. _base.scss maps
+// these to custom properties, and .dark-theme on <body> picks the dark set.
+// Every text color passes WCAG AA on the surface it sits on.
+
+// Dark (the default)
+$dark-bg: #10141a;
+$dark-surface: #171d25;
+$dark-raised: #1c2430;
+$dark-line: #2a3340;
+$dark-line-strong: #4a5666;
+$dark-text: #e8ecf1;
+$dark-muted: #9aa6b4;
+$dark-accent: #8fbaff;
+$dark-accent-ink: #0d1420;
+$dark-picked: #1a2433;
+$dark-mark-bg: #5c4a00;
+$dark-mark-ink: #ffe9a0;
+$dark-cell-error: #e8673f;
+$dark-cell-error-ink: #1a0b05;
+$dark-cell-warning: #5a3d1a;
+$dark-cell-warning-ink: #ffd9a8;
+$dark-cell-notice: #1f3550;
+$dark-cell-notice-ink: #b9d4f5;
+$dark-error: #ff9b7a;
+$dark-warning: #ffcf7a;
+$dark-notice: #9cc7ff;
+$dark-ok: #9fe0b4;
 
 // Light
-$light-desk: #e6e8ec;
-$light-sheet: #fdfdfb;
-$light-ink: #1b1c20;
-$light-muted: #555a63;
-$light-rule: #d5dae2;
-$light-red: #b4161e;
-$light-red-soft: #fbe7e7;
-$light-blue: #1d6f91;
-$light-blue-soft: #e1f2f9;
-$light-amber: #7a5200;
-$light-amber-soft: #f8efd9;
+$light-bg: #f4f6f8;
+$light-surface: #ffffff;
+$light-raised: #eef1f5;
+$light-line: #d8dee6;
+$light-line-strong: #8a95a3;
+$light-text: #17212b;
+$light-muted: #55606d;
+$light-accent: #1f56c4;
+$light-accent-ink: #ffffff;
+$light-picked: #e7eefc;
+$light-mark-bg: #ffe680;
+$light-mark-ink: #17212b;
+$light-cell-error: #b83d1a;
+$light-cell-error-ink: #ffffff;
+$light-cell-warning: #f6d2a8;
+$light-cell-warning-ink: #4a2a00;
+$light-cell-notice: #d3e2f6;
+$light-cell-notice-ink: #17365f;
+$light-error: #b3261e;
+$light-warning: #8a5300;
+$light-notice: #1f56c4;
+$light-ok: #1d6b3a;
 
-// Dark
-$dark-desk: #0e1013;
-$dark-sheet: #181b21;
-$dark-ink: #e8e6df;
-$dark-muted: #a3a8b1;
-$dark-rule: #2c313a;
-$dark-red: #ff7b72;
-$dark-red-soft: #3a1d1c;
-$dark-blue: #79c7e6;
-$dark-blue-soft: #15303c;
-$dark-amber: #f0c060;
-$dark-amber-soft: #392d12;
-
-// Type: the Source family, a book serif, a sans for text, and a monospace for
-// quoted page text.
-$font-serif: 'Source Serif', 'Iowan Old Style', Georgia, serif;
-$font-sans: 'Source Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-$font-mono: 'Source Code', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-$step--1: 0.9375rem;
-$step-0: 1.0625rem;
-$step-1: 1.375rem;
-$step-2: 1.875rem;
-$step-3: clamp(2.1rem, 1.5rem + 2.4vw, 3.1rem);
+// Type: IBM Plex, with the condensed cut for the grid's column headings and
+// the mono cut for URLs and quoted page text.
+$font-sans: 'Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+$font-condensed: 'Plex Condensed', 'Arial Narrow', $font-sans;
+$font-mono: 'Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+$step--1: 0.875rem;
+$step-0: 1rem;
+$step-1: 1.25rem;
+$step-2: 1.75rem;
+$step-3: clamp(2rem, 1.4rem + 2.4vw, 2.6rem);
 
 // Layout
-$sheet: 62rem;
-$measure: 40rem;
-$pad: clamp(1.25rem, 5vw, 3.5rem);
-$margin-rule: 2.25rem; // the red margin line on wide screens
-$radius: 2px;
-
-// Breakpoints
+$page: 76rem;
+$measure: 42rem;
+$radius: 4px;
 $bp-md: 48rem;

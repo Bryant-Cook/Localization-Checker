@@ -28,6 +28,24 @@ export const CHECK_LABELS: Record<CheckId, string> = {
   "broken-link": "Broken links",
 };
 
+/** The report grid's columns. Each one groups related checks. */
+export const COLUMNS: { id: string; label: string; checks: CheckId[] }[] = [
+  { id: "loads", label: "Loads", checks: ["reachable", "redirect", "broken-link"] },
+  { id: "lang", label: "Page language", checks: ["html-lang", "wrong-language"] },
+  { id: "hreflang", label: "hreflang", checks: ["hreflang-return", "hreflang-self", "hreflang-set", "x-default"] },
+  { id: "canonical", label: "Canonical", checks: ["canonical"] },
+  { id: "text", label: "Text", checks: ["untranslated-text", "untranslated-meta", "missing-meta"] },
+  { id: "alt", label: "Alt text", checks: ["alt-missing", "alt-untranslated"] },
+  { id: "prices", label: "Prices", checks: ["currency", "number-format"] },
+  { id: "links", label: "Wrong-country links", checks: ["cross-locale-link"] },
+];
+
+/** The worst severity in a list, or null when the list is empty. */
+export function worstSeverity(issues: Issue[]): Severity | null {
+  for (const s of ["error", "warning", "notice"] as Severity[]) if (issues.some((i) => i.severity === s)) return s;
+  return null;
+}
+
 const ORDER: Severity[] = ["error", "warning", "notice"];
 
 export function sortIssues(issues: Issue[]): Issue[] {
