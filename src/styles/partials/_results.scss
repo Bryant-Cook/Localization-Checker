@@ -71,6 +71,9 @@
 }
 
 .grid-wrap {
+  // relative: the visually hidden text in the cells is position: absolute, and
+  // without this it escapes the scroll box and makes the whole page scroll sideways.
+  position: relative;
   overflow-x: auto;
 }
 
