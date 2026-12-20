@@ -385,7 +385,8 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/stop" || url.pathname === "/stop/") return noIndex(await stopLink(env, url));
-    if (!url.pathname.startsWith("/api/")) return noIndex(await env.ASSETS.fetch(request));
+    // Pages are open to search engines; the email links and the API are not.
+    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
 
     if (url.pathname === "/api/schedules") return noIndex(await schedules(request, env, url));
     if (url.pathname === "/api/send-report") return noIndex(await sendReport(request, env));

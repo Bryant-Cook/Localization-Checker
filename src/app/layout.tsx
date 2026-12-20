@@ -9,7 +9,6 @@ export const metadata: Metadata = {
   title: "Localization Checker",
   description:
     "Compare every language version of a page with the original: hreflang links, page language, untranslated text, currency, number formats, and links that send shoppers to the wrong country.",
-  robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
