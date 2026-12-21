@@ -1,5 +1,9 @@
 # Localization Checker
 
+[![Checks](https://github.com/Bryant-Cook/Localization-Checker/actions/workflows/checks.yml/badge.svg)](https://github.com/Bryant-Cook/Localization-Checker/actions/workflows/checks.yml)
+
+![Localization Checker comparing the German, Spanish, and French versions of a Dropbox page, with the report summary](docs/screenshot.png)
+
 Compare every language version of a page with the original. Enter a page in its main language. The checker finds its other versions through hreflang links, or you add pages by hand. Then it checks each version and gives you a report that you can download as CSV or copy as Markdown into a ticket.
 
 ## What it checks
