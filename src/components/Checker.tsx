@@ -6,7 +6,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { linkStatus, loadPage, normalizeUrl, pastedPage, pool, saveSchedule, withWww, type Schedule } from "@/lib/api";
 import { runLighthouse } from "@/lib/lighthouse";
-import { sameUrl } from "@/lib/checks";
+import { sameUrl, plural } from "@/lib/checks";
 import { displayName } from "@/lib/locales";
 import { buildReport, type FetchedPage } from "@/lib/report";
 import type { Alternate, LighthouseResult, PageFacts, Report } from "@/lib/types";
@@ -173,7 +173,7 @@ export default function Checker() {
     });
     let sourceLh: LighthouseResult | undefined;
     if (lighthouseRuns) {
-      setStatus(`Waiting for Lighthouse on ${list.length + 1} pages. This takes about 20 seconds a page.`);
+      setStatus(`Waiting for Lighthouse on ${plural(list.length + 1, "page", "pages")}. This takes about 20 seconds a page.`);
       const results = await lighthouseRuns;
       sourceLh = results[0];
       fetched.forEach((page, i) => (page.lighthouse = results[i + 1]));
@@ -185,7 +185,7 @@ export default function Checker() {
     setReport(built);
     setPhase("done");
     const issues = built.locales.reduce((n, l) => n + l.issues.length, built.sourceIssues.length);
-    setStatus(`Done. Found ${issues} issues on ${fetched.length + 1} pages.`);
+    setStatus(`Done. Found ${plural(issues, "issue", "issues")} on ${plural(fetched.length + 1, "page", "pages")}.`);
     requestAnimationFrame(() => resultsHeading.current?.focus());
   }
 

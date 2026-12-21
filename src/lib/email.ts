@@ -173,7 +173,7 @@ function sectionText(s: EmailSection): string {
   const total = countBySeverity(allIssues(r).map((x) => x.issue));
   const lines = [
     r.source.url,
-    `${r.locales.length + 1} pages: ${total.error} errors, ${total.warning} warnings, ${total.notice} notices.`,
+    `${n(r.locales.length + 1, "page", "pages")}: ${n(total.error, "error", "errors")}, ${n(total.warning, "warning", "warnings")}, ${n(total.notice, "notice", "notices")}.`,
     s.firstRun ? "First report for this page." : `${s.newIssues.length} new, ${s.fixedCount} fixed since the last report.`,
     ...(() => {
       const { fresh, open, more } = listedIssues(s);

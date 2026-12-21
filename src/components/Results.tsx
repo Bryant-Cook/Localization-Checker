@@ -5,6 +5,7 @@
 // severity in words, so color is never the only signal.
 
 import { useId, useState, type RefObject } from "react";
+import { plural } from "@/lib/checks";
 import { displayName } from "@/lib/locales";
 import { COLUMNS, countBySeverity, sortIssues, toCsv, toMarkdown, worstSeverity } from "@/lib/report";
 import type { Issue, LighthouseResult, LocaleReport, Report, Severity } from "@/lib/types";
@@ -197,7 +198,7 @@ export default function Results({ report, headingRef, onPaste, onSchedule }: Pro
             Report
           </h2>
           <p className="muted">
-            {summarize(rows.flatMap((r) => r.issues))} on {rows.length} pages. Select a language to see its problems.
+            {summarize(rows.flatMap((r) => r.issues))} on {plural(rows.length, "page", "pages")}. Select a language to see its problems.
           </p>
         </div>
         <div className="actions">

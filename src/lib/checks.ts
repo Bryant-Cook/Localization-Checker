@@ -65,7 +65,8 @@ export function checkSource(source: PageFacts): Issue[] {
 }
 
 const list = (items: string[]) => items.slice(0, 5).join("\n");
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** "1 page", "2 pages". */
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Accessibility and performance problems that show in the HTML alone. Runs on every page. */
 export function pageQuality(page: PageFacts): Issue[] {
