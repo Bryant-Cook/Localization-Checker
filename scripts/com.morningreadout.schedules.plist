@@ -15,7 +15,7 @@
     <string>scripts/run-schedules.ts</string>
   </array>
   <key>WorkingDirectory</key>
-  <string>/Users/bryantcook/Documents/GitHub/localization-checker</string>
+  <string>/Users/bryantcook/Documents/GitHub/Localization-Checker</string>
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
